@@ -1,6 +1,6 @@
 # TapDeck
 
-> TapDeck is a macOS menu-bar app that turns multi-finger taps on a MacBook trackpad or Magic Trackpad into the keyboard shortcuts you use most in each app. $9 a year for up to 3 Macs. Website: https://tapdeck.tech
+> TapDeck is a macOS menu-bar app that turns multi-finger taps on a MacBook trackpad or Magic Trackpad into the keyboard shortcuts you use most in each app. Free 7-day trial (no card needed), then $9 a year for up to 3 Macs. Website: https://tapdeck.tech
 
 ## What it does
 - Gestures: taps, double taps, triple taps and holds with 3, 4 or 5 fingers, plus one-finger corner taps.
@@ -14,7 +14,7 @@
 
 ## Facts
 - Platform: macOS 14 Sonoma or later; built-in MacBook trackpad or Apple Magic Trackpad.
-- Price: $9 per year, up to 3 Macs, cancel any time. Payments by Dodo Payments (merchant of record).
+- Price: free 7-day trial of the full app, no card needed; then $9 per year, up to 3 Macs, cancel any time. After the trial, gestures pause until a license key is entered; settings are kept. Payments by Dodo Payments (merchant of record).
 - Not on the Mac App Store, because it reads raw finger positions from the trackpad (the same approach as BetterTouchTool).
 - Made by Saba Burduli, an independent developer.
 
@@ -22,6 +22,7 @@
 - Home and live in-browser demo: https://tapdeck.tech/
 - How custom trackpad gestures work on Mac: https://tapdeck.tech/mac-trackpad-gestures.html
 - TapDeck vs BetterTouchTool: https://tapdeck.tech/bettertouchtool-alternative.html
+- Download (free 7-day trial): https://tapdeck.tech/download/TapDeck.dmg
 - Buy: https://tapdeck.tech/buy.html
 - Support: feedback@tapdeck.tech
 - Instagram (demo videos): https://www.instagram.com/tapdeckmac/

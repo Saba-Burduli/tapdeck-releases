@@ -190,6 +190,7 @@ section { position: relative; }
 /* Pricing teaser */
 .pricing { text-align: center; }
 .pricing .amount { font: 600 clamp(64px, 10vw, 112px)/1 var(--display); letter-spacing: -0.02em; margin-top: 18px; }
+.pricing .trial-note { font: 400 17px/1.4 var(--display); color: var(--ink-2); margin-top: 12px; }
 .pricing .amount span { font-size: 0.32em; color: var(--ink-2); font-weight: 600; letter-spacing: 0; }
 .included { list-style: none; padding: 0; margin: 36px auto 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; max-width: 980px; }
 .included li { background: var(--panel); border-radius: 18px; padding: 22px 18px; font-size: 15px; color: var(--ink-2); }
