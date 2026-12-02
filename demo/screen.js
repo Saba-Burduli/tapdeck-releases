@@ -1,28 +1,18 @@
 // The demo's MacBook screen: the teaser's light macOS desktop (marketing/teaser/src/screen.js), drawn on a canvas
 // each frame. The drawing is unchanged; only makeScreen differs: it runs on live state (what happened, and when)
 // instead of the film's timeline. The wallpaper is original; the Dock shows real app icons.
-import { clamp, lerp, smooth, easeOutCubic, easeOutBack, easeInOutCubic } from './ease.js';
+import { clamp, smooth, easeOutCubic, easeOutBack, easeInOutCubic } from './ease.js';
+import { FONT, INK, INK2, LINE, FAINT, R, rr, bar, text, lerpRect, windowShell, folderIcon, sparkle } from './draw.js?v=20261202b';
+import { APPS, drawApp, overlays, tick } from './apps.js?v=20261202b';
 
 const PACK = { browser: { accent: '#7FB2EE' }, claude: { accent: '#D97757' } };
 
 export const SW = 2048, SH = Math.round(2048 / 1.532);
-const FONT = '-apple-system, "SF Pro Text", "Helvetica Neue", sans-serif';
 const MENU = 48;
 const DOCK_H = 104;
-const INK = '#1d1d1f', INK2 = 'rgba(29,29,31,0.62)', LINE = 'rgba(0,0,0,0.1)', FAINT = 'rgba(0,0,0,0.07)';
-const ICONS = ['finder', 'safari', 'chrome', 'dia', 'claude', 'zed', 'cursor', 'ghostty', 'xcode', 'simulator', 'notes', 'calendar', 'settings'];
-
-function rr(g, x, y, w, h, r) {
-  r = Math.max(0, Math.min(r, w / 2, h / 2));
-  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
-}
-const R = (x, y, w, h) => ({ x, y, w, h });
-const lerpRect = (a, b, k) => R(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.w, b.w, k), lerp(a.h, b.h, k));
-const bar = (g, x, y, w, h, c) => { rr(g, x, y, w, h, h / 2); g.fillStyle = c; g.fill(); };
-const text = (g, s, x, y, size, color = INK, weight = 400, align = 'left') => {
-  g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); g.textAlign = 'left';
-};
+const ICONS = ['finder', 'safari', 'chrome', 'dia', 'claude', 'zed', 'cursor', 'ghostty', 'xcode', 'obs', 'obsidian', 'notion', 'spotify', 'simulator', 'notes', 'calendar', 'settings'];
+// Made from the apps' own icons on a Mac (128 px); the newer ones are PNG.
+const ICON_FILE = (n) => `assets/icons/${n}.${['obs', 'obsidian', 'notion', 'spotify'].includes(n) ? 'png' : 'webp'}`;
 
 /// An original wallpaper with an iridescent, silky feel: soft pastel light and flowing bands. Deterministic.
 function wallpaper() {
@@ -58,29 +48,14 @@ function wallpaper() {
   return c;
 }
 
-function windowShell(g, r, title, { alpha = 1, sidebar = 0, titleBar = '#f6f6f7' } = {}) {
-  g.save();
-  g.globalAlpha *= alpha;
-  g.shadowColor = 'rgba(0,0,0,0.32)'; g.shadowBlur = 70; g.shadowOffsetY = 24;
-  rr(g, r.x, r.y, r.w, r.h, 24); g.fillStyle = '#ffffff'; g.fill();
-  g.shadowColor = 'transparent';
-  g.save(); rr(g, r.x, r.y, r.w, r.h, 24); g.clip();
-  if (sidebar) { g.fillStyle = 'rgba(240,240,244,0.96)'; g.fillRect(r.x, r.y, sidebar, r.h); g.fillStyle = LINE; g.fillRect(r.x + sidebar, r.y, 1.5, r.h); }
-  g.fillStyle = titleBar; g.fillRect(r.x + sidebar, r.y, r.w - sidebar, 58);
-  g.fillStyle = LINE; g.fillRect(r.x + sidebar, r.y + 58, r.w - sidebar, 1.5);
-  [['#ff5f57'], ['#febc2e'], ['#28c840']].forEach(([c], i) => { g.beginPath(); g.arc(r.x + 30 + i * 30, r.y + 29, 10, 0, Math.PI * 2); g.fillStyle = c; g.fill(); });
-  if (title) text(g, title, r.x + sidebar + 26, r.y + 38, 24, INK, 700);
-  rr(g, r.x, r.y, r.w, r.h, 24); g.lineWidth = 1.5; g.strokeStyle = 'rgba(0,0,0,0.14)'; g.stroke();
-  return () => { g.restore(); g.restore(); };
-}
+const FOLDERS = {
+  tapdeck: ['Sources', 'Resources', 'docs', 'scripts', 'marketing', 'packaging', 'Tests', 'README.md'],
+  Sources: ['Config', 'Engine', 'Licensing', 'Recognizer', 'TapDeck'],
+};
 
-function folderIcon(g, x, y, s) {
-  rr(g, x, y + s * 0.08, s * 0.42, s * 0.2, s * 0.06); g.fillStyle = '#6fb6f2'; g.fill();
-  rr(g, x, y + s * 0.16, s, s * 0.66, s * 0.08); const gr = g.createLinearGradient(0, y, 0, y + s); gr.addColorStop(0, '#9fd2fb'); gr.addColorStop(1, '#73b8f3'); g.fillStyle = gr; g.fill();
-}
-
-function finder(g, r, alpha) {
-  const done = windowShell(g, r, 'tapdeck', { alpha, sidebar: Math.min(250, r.w * 0.24) });
+/// `view`: { folder, extra (files added by gestures), tabs, tabsAt }.
+function finder(g, r, alpha, view = { folder: 'tapdeck', extra: [], tabs: 1 }, t = 0) {
+  const done = windowShell(g, r, view.folder, { alpha, sidebar: Math.min(250, r.w * 0.24) });
   const sb = Math.min(250, r.w * 0.24);
   text(g, 'Favourites', r.x + 26, r.y + 100, 18, 'rgba(29,29,31,0.45)', 600);
   ['Recents', 'Applications', 'Desktop', 'Documents', 'Downloads'].forEach((n, i) => {
@@ -88,14 +63,42 @@ function finder(g, r, alpha) {
     rr(g, r.x + 26, r.y + 126 + i * 44, 18, 18, 4); g.fillStyle = '#3d8af7'; g.fill();
     text(g, n, r.x + 56, r.y + 142 + i * 44, 21, INK);
   });
-  const names = ['Sources', 'Resources', 'docs', 'scripts', 'marketing', 'packaging', 'Tests', 'README.md'];
+  // Tabs: a strip under the title bar once there are two.
+  let top = r.y;
+  if (view.tabs > 1) {
+    const k = easeOutCubic(clamp((t - view.tabsAt) / 0.3));
+    g.fillStyle = '#ececee'; g.fillRect(r.x + sb, r.y + 59, r.w - sb, 44 * k);
+    const tw = (r.w - sb) / view.tabs;
+    for (let i = 0; i < view.tabs; i++) {
+      if (i === view.tabs - 1) { g.fillStyle = '#ffffff'; g.fillRect(r.x + sb + i * tw, r.y + 59, tw, 44 * k); }
+      if (k > 0.6) text(g, view.folder, r.x + sb + i * tw + tw / 2, r.y + 89, 19, INK, 500, 'center');
+    }
+    top += 44 * k;
+  }
+  const names = [...FOLDERS[view.folder], ...(view.folder === 'tapdeck' ? view.extra.map(([n]) => n) : [])];
   const cell = 176, cols = Math.max(2, Math.floor((r.w - sb - 40) / cell));
   names.forEach((n, i) => {
-    const cx = r.x + sb + 40 + (i % cols) * cell, cy = r.y + 100 + Math.floor(i / cols) * 170;
+    const cx = r.x + sb + 40 + (i % cols) * cell, cy = top + 100 + Math.floor(i / cols) * 170;
     if (cy + 140 > r.y + r.h) return;
-    if (n.endsWith('.md')) { rr(g, cx + 18, cy, 84, 104, 8); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = LINE; g.lineWidth = 2; g.stroke(); for (let k = 0; k < 5; k++) bar(g, cx + 32, cy + 22 + k * 15, 56, 5, FAINT); }
+    const born = view.folder === 'tapdeck' && i >= FOLDERS.tapdeck.length ? easeOutBack(clamp((t - view.extra[i - FOLDERS.tapdeck.length][1]) / 0.35)) : 1;
+    g.save(); g.translate(cx + 60, cy + 60); g.scale(born, born); g.translate(-cx - 60, -cy - 60);
+    if (n.includes('.md')) { rr(g, cx + 18, cy, 84, 104, 8); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = LINE; g.lineWidth = 2; g.stroke(); for (let k = 0; k < 5; k++) bar(g, cx + 32, cy + 22 + k * 15, 56, 5, FAINT); }
     else folderIcon(g, cx + 6, cy, 108);
     text(g, n, cx + 60, cy + 136, 19, INK, 400, 'center');
+    g.restore();
+  });
+  done();
+}
+
+/// Finder's Get Info window for the folder in front.
+function info(g, r, folder, k) {
+  if (k <= 0) return;
+  const done = windowShell(g, r, `${folder} Info`, { alpha: k });
+  folderIcon(g, r.x + 30, r.y + 90, 90);
+  text(g, folder, r.x + 140, r.y + 130, 26, INK, 700);
+  text(g, folder === 'tapdeck' ? '214 MB' : '1.8 MB', r.x + 140, r.y + 166, 21, INK2);
+  [['Kind:', 'Folder'], ['Where:', 'Documents'], ['Created:', '17 Nov 2026'], ['Modified:', 'Today, 09:41']].forEach(([a, b], i) => {
+    text(g, a, r.x + 150, r.y + 240 + i * 38, 20, INK2, 600, 'right'); text(g, b, r.x + 166, r.y + 240 + i * 38, 20, INK);
   });
   done();
 }
@@ -133,9 +136,10 @@ function editor(g, r, alpha) {
 
 const TABS = ['TapDeck', 'Release notes', 'Packs', 'Docs'];
 
-/// `tabs`: { n, change, k }: n tabs open now; the last one is in front. A tab that was just reopened (change +1)
-/// grows in as k runs 0 to 1; one that was just closed (change -1) shrinks away.
-function browser(g, r, alpha, tabs = { n: 3, change: 0, k: 1 }) {
+/// `tabs`: { n, change, k, sel }: n tabs open now; tab `sel` is in front (the last one unless Next tab moved it).
+/// A tab that was just reopened (change +1) grows in as k runs 0 to 1; one that was just closed (change -1) shrinks
+/// away. `fx`: address bar focus, reload progress and find bar, each 0 to 1.
+function browser(g, r, alpha, tabs = { n: 3, change: 0, k: 1 }, fx = { addr: 0, reload: 1, find: 0 }) {
   const done = windowShell(g, r, '', { alpha, titleBar: '#dee1e6' });
   const tw = Math.min(250, (r.w - 220) / 4.2);
   const moving = tabs.k < 1 && tabs.change !== 0;
@@ -146,29 +150,42 @@ function browser(g, r, alpha, tabs = { n: 3, change: 0, k: 1 }) {
     const k = !isAnim ? 1 : tabs.change > 0 ? easeOutBack(tabs.k) : 1 - easeInOutCubic(tabs.k);
     const x = r.x + 120 + i * (tw + 6);
     g.save(); g.globalAlpha *= isAnim ? clamp(tabs.change > 0 ? tabs.k * 2 : k * 1.5) : 1;
-    const active = i === tabs.n - 1 || (isAnim && tabs.change < 0);
+    const active = (moving ? i === tabs.n - 1 : i === (tabs.sel ?? tabs.n - 1)) || (isAnim && tabs.change < 0);
     rr(g, x, r.y + 12, tw * k, 46, 12); g.fillStyle = active ? '#ffffff' : 'rgba(255,255,255,0.45)'; g.fill();
-    if (k > 0.3) { g.beginPath(); g.arc(x + 24, r.y + 35, 9, 0, Math.PI * 2); g.fillStyle = isAnim ? PACK.browser.accent : '#9aa0a6'; g.fill(); }
+    if (k > 0.3 && active && fx.reload < 1) {   // reloading: the favicon turns into a spinner
+      g.lineWidth = 3; g.strokeStyle = '#1a73e8'; g.beginPath(); g.arc(x + 24, r.y + 35, 9, fx.reload * 14, fx.reload * 14 + 4.2); g.stroke();
+    } else if (k > 0.3) { g.beginPath(); g.arc(x + 24, r.y + 35, 9, 0, Math.PI * 2); g.fillStyle = isAnim ? PACK.browser.accent : '#9aa0a6'; g.fill(); }
     g.save(); g.beginPath(); g.rect(x, r.y, Math.max(0, tw * k - 10), 60); g.clip(); text(g, n, x + 44, r.y + 42, 19, INK); g.restore();
     g.restore();
   });
   g.fillStyle = '#ffffff'; g.fillRect(r.x, r.y + 58, r.w, 62);
-  bar(g, r.x + 130, r.y + 70, r.w - 260, 40, '#f1f3f4');
-  text(g, 'github.com/Saba-Burduli/tapdeck', r.x + 160, r.y + 97, 20, INK2);
+  bar(g, r.x + 130, r.y + 70, r.w - 260, 40, fx.addr > 0 ? '#ffffff' : '#f1f3f4');
+  if (fx.addr > 0) {   // address bar: focused, its text selected
+    g.save(); g.globalAlpha *= fx.addr;
+    rr(g, r.x + 130, r.y + 70, r.w - 260, 40, 20); g.lineWidth = 3; g.strokeStyle = '#1a73e8'; g.stroke();
+    g.font = `400 20px ${FONT}`; g.fillStyle = 'rgba(26,115,232,0.22)'; g.fillRect(r.x + 156, r.y + 78, g.measureText('github.com/Saba-Burduli/tapdeck').width + 8, 26);
+    g.restore();
+  }
+  text(g, 'github.com/Saba-Burduli/tapdeck', r.x + 160, r.y + 97, 20, fx.addr > 0.5 ? INK : INK2);
   const page = r.y + 140;
   // The page shows the tab in front; a reopened one takes over once it has mostly grown in.
-  const front = moving && tabs.change > 0 && tabs.k < 0.6 ? tabs.n - 2 : tabs.n - 1;
+  const front = moving && tabs.change > 0 && tabs.k < 0.6 ? tabs.n - 2 : moving ? tabs.n - 1 : (tabs.sel ?? tabs.n - 1);
+  g.save(); g.globalAlpha *= 0.15 + 0.85 * fx.reload;
   text(g, TABS[front], r.x + 80, page + 70, 46, INK, 700);
   bar(g, r.x + 80, page + 100, Math.min(560, r.w - 200), 14, FAINT);
   rr(g, r.x + 80, page + 140, r.w - 160, Math.min(300, r.h * 0.35), 20); g.fillStyle = '#f5f5f7'; g.fill();
   for (let i = 0; i < 6; i++) { const y = page + 480 + i * 38; if (y > r.y + r.h - 40) break; bar(g, r.x + 80, y, (r.w - 200) * [0.9, 0.7, 0.8, 0.5, 0.75, 0.6][i], 12, FAINT); }
+  g.restore();
+  if (fx.find > 0) {   // find bar under the toolbar, on the right
+    g.save(); g.globalAlpha *= fx.find;
+    const fx0 = r.x + r.w - 520, fy = r.y + 128;
+    g.shadowColor = 'rgba(0,0,0,0.2)'; g.shadowBlur = 24; rr(g, fx0, fy, 480, 60, 12); g.fillStyle = '#ffffff'; g.fill(); g.shadowColor = 'transparent';
+    g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1.5; g.stroke();
+    text(g, 'gesture', fx0 + 24, fy + 39, 22, INK); text(g, '1/6', fx0 + 330, fy + 39, 20, INK2);
+    text(g, '⌃  ⌄  ✕', fx0 + 456, fy + 39, 20, INK2, 400, 'right');
+    g.restore();
+  }
   done();
-}
-
-function sparkle(g, x, y, s, color) {
-  g.save(); g.translate(x, y); g.fillStyle = color; g.beginPath();
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, rad = i % 2 ? s * 0.28 : s; g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad); }
-  g.closePath(); g.fill(); g.restore();
 }
 
 function claude(g, r, alpha) {
@@ -183,12 +200,12 @@ function claude(g, r, alpha) {
 }
 
 /// macOS menu bar: transparent over the wallpaper, either side of the Dynamic Island.
-function menuBar(g, app) {
+function menuBar(g, app, items) {
   g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 0, SW, MENU);
   text(g, app, 36, 32, 23, INK, 700);
   g.font = `400 23px ${FONT}`;
   let x = 36 + g.measureText(app).width + 36;
-  for (const item of ['File', 'Edit', 'View', app === 'Chrome' ? 'History' : 'Go', 'Window', 'Help']) { text(g, item, x, 32, 23, INK); x += g.measureText(item).width + 32; }
+  for (const item of items) { text(g, item, x, 32, 23, INK); x += g.measureText(item).width + 32; }
   text(g, 'Tue 17 Nov  9:41', SW - 36, 32, 23, INK, 500, 'right');
   // Control Centre, Wi-Fi, battery, search, drawn as simple glyphs.
   let sx = SW - 300;
@@ -221,11 +238,15 @@ function dock(g, icons, running) {
   g.restore();
 }
 
+// What the menu bar lists for Finder and Chrome; the other apps bring their own (apps.js).
+const MENUS = { finder: ['File', 'Edit', 'View', 'Go', 'Window', 'Help'], chrome: ['File', 'Edit', 'View', 'History', 'Bookmarks', 'Window', 'Help'] };
+const NAMES = { finder: 'Finder', chrome: 'Chrome' };
+
 export function makeScreen(canvas) {
   canvas.width = SW; canvas.height = SH;
   const g = canvas.getContext('2d');
   const wall = wallpaper();
-  const icons = ICONS.map((n) => { const img = new Image(); img.src = `assets/icons/${n}.webp`; return [n, img]; });
+  const icons = ICONS.map((n) => { const img = new Image(); img.src = ICON_FILE(n); return [n, img]; });
   const dockIcons = icons.filter(([n]) => n !== 'simulator');
   const iconOf = (n) => icons.find(([k]) => k === n)[1];
   const ready = Promise.all(icons.map(([, img]) => new Promise((r) => { if (img.complete) r(); else { img.onload = r; img.onerror = r; } })));
@@ -234,23 +255,54 @@ export function makeScreen(canvas) {
   const free = R(480, 200, 1080, 700), left = R(12, MENU + 10, SW / 2 - 18, work), right = R(SW / 2 + 6, MENU + 10, SW / 2 - 18, work);
   const full = R(0, MENU, SW, SH - MENU);
   const editorRest = R(110, 120, 1000, 660), browserRest = R(1100, 300, 860, 640), claudeRest = R(640, 200, 760, 880);
-  const browserFront = R(280, 110, 1480, 980);
-  // Window moves act on the window in front; each window keeps its own frame when the other app comes forward.
+  const browserFront = R(280, 110, 1480, 980), appFront = R(250, 96, 1548, 1020);
+  // Window moves act on the window in front; each window keeps its own frame when another app comes forward.
   const FRAMES = { finder: { free, left, right, full }, chrome: { free: browserFront, left, right, full } };
+  for (const id of Object.keys(APPS)) FRAMES[id] = { free: id === 'calendar' ? R(330, 130, 1390, 960) : appFront, left, right, full };
 
   // Live state: when each thing last happened (seconds on the demo's clock). Far past means "never".
   const NEVER = -1e9;
   const s = {
-    finder: { from: free, to: free, at: NEVER },
-    chrome: { from: browserFront, to: browserFront, at: NEVER },
-    tabs: { n: 3, change: 0, at: NEVER },
-    missionIn: NEVER, missionOut: NEVER, claudeOpen: NEVER, claudeClose: NEVER, playPause: NEVER,
-    spotlight: NEVER, spotlightOut: NEVER, spotlightText: 'Simulator', screenshot: NEVER, front: 'finder',
+    tabs: { n: 3, change: 0, at: NEVER, sel: 2 },
+    missionIn: NEVER, missionOut: NEVER, exposeIn: NEVER, exposeOut: NEVER, claudeOpen: NEVER, claudeClose: NEVER, playPause: NEVER,
+    spotlight: NEVER, spotlightOut: NEVER, spotlightText: 'Simulator', screenshot: NEVER, front: 'calendar',
   };
+  for (const id of Object.keys(FRAMES)) s[id] = { from: FRAMES[id].free, to: FRAMES[id].free, at: NEVER };
+  // Each app's own state (apps.js), plus Finder's and Chrome's.
+  const ui = Object.fromEntries(Object.entries(APPS).map(([id, a]) => [id, a.state()]));
+  ui.finder = { hist: ['Sources', 'tapdeck'], pos: 1, extra: [], tabs: 1, tabsAt: NEVER, info: false, infoAt: NEVER, second: NEVER };
+  ui.chrome = { addrAt: NEVER, reloadAt: NEVER, findAt: NEVER };
 
   /// A window's frame now: it eases from where it was to where the last gesture sent it.
   const rectOf = (w, t) => lerpRect(s[w].from, s[w].to, easeInOutCubic(clamp((t - s[w].at) / 0.34)));
   const missionOpen = (t) => t >= s.missionIn && t < s.missionOut;
+  const exposeOpen = (t) => t >= s.exposeIn && t < s.exposeOut;
+  const pop = (t, at, dur) => clamp((t - at) / 0.14) * (1 - smooth(at + dur - 0.2, at + dur, t));
+
+  // Finder's and Chrome's pack gestures, in the same shape as the apps' ops: (state, now) → what happened, if not the usual.
+  const finderOps = {
+    newWindow(f, t) { if (t - f.second < 30) return 'New window: the demo stops at two'; f.second = t; },
+    newFolder(f, t) {
+      if (f.hist[f.pos] !== 'tapdeck') { f.hist = [...f.hist.slice(0, f.pos + 1), 'tapdeck']; f.pos = f.hist.length - 1; }
+      if (f.extra.length >= 3) return 'New folder: enough folders for now';
+      f.extra.push([f.extra.length ? `untitled folder ${f.extra.length + 1}` : 'untitled folder', t]);
+    },
+    getInfo(f, t) { f.info = !f.info; f.infoAt = t; return f.info ? 'Get Info' : 'Close Info'; },
+    back(f) { if (f.pos === 0) return 'Back: nothing earlier'; f.pos--; },
+    forward(f) { if (f.pos >= f.hist.length - 1) return 'Forward: nothing later'; f.pos++; },
+    newTab(f, t) { if (f.tabs >= 3) return 'New tab: the demo stops at three'; f.tabs++; f.tabsAt = t; },
+    duplicate(f, t) {
+      if (f.hist[f.pos] !== 'tapdeck') return 'Duplicate: open the tapdeck folder first';
+      if (f.extra.some(([n]) => n === 'README copy.md')) return 'Duplicate: README is already duplicated';
+      f.extra.push(['README copy.md', t]);
+    },
+  };
+  const chromeOps = {
+    addressBar(c, t) { c.addrAt = t; },
+    reload(c, t) { c.reloadAt = t; },
+    find(c, t) { c.findAt = t; },
+    nextTab() { s.tabs = { ...s.tabs, change: 0, sel: ((s.tabs.sel ?? s.tabs.n - 1) + 1) % s.tabs.n }; },
+  };
 
   /// What the gestures do to the screen. Each records "now" so draw() animates it the way the film does.
   const act = {
@@ -262,7 +314,12 @@ export function makeScreen(canvas) {
       s.missionIn = t; s.missionOut = t + 8;
       return true;
     },
-    closeMissionControl(t) { if (missionOpen(t)) s.missionOut = t; },
+    closeMissionControl(t) { if (missionOpen(t)) s.missionOut = t; if (exposeOpen(t)) s.exposeOut = t; },
+    appExpose(t) {
+      if (exposeOpen(t)) { s.exposeOut = t; return false; }
+      s.exposeIn = t; s.exposeOut = t + 8;
+      return true;
+    },
     toggleClaude(t) {
       const open = t >= s.claudeOpen && t < s.claudeClose;
       if (open) s.claudeClose = t; else { s.claudeOpen = t; s.claudeClose = Infinity; }
@@ -272,25 +329,44 @@ export function makeScreen(canvas) {
     spotlight(t) { s.spotlight = t; s.spotlightOut = t + 1.9; },
     screenshot(t) { s.screenshot = t; },
     // Chrome starts with three tabs: closing takes the front one away (one always stays), reopening brings back up to four.
-    closeTab(t) { if (s.tabs.n <= 1) return false; s.tabs = { n: s.tabs.n - 1, change: -1, at: t }; return true; },
-    reopenTab(t) { if (s.tabs.n >= TABS.length) return false; s.tabs = { n: s.tabs.n + 1, change: 1, at: t }; return true; },
+    closeTab(t) { if (s.tabs.n <= 1) return false; s.tabs = { n: s.tabs.n - 1, change: -1, at: t, sel: s.tabs.n - 2 }; return true; },
+    reopenTab(t) { if (s.tabs.n >= TABS.length) return false; s.tabs = { n: s.tabs.n + 1, change: 1, at: t, sel: s.tabs.n }; return true; },
+    /// One of the front app's own pack gestures, by name (apps.js, or Finder's and Chrome's above).
+    op(name, t) {
+      const f = s.front, ops = f === 'finder' ? finderOps : f === 'chrome' ? chromeOps : APPS[f].ops;
+      return ops[name](ui[f], t);
+    },
     front(app) { s.front = app; },
   };
 
   function draw(t) {
     g.globalAlpha = 1;
     g.drawImage(wall, 0, 0);
+    const front = s.front, generic = !!APPS[front];
+    if (generic) tick(ui[front], t);
 
     const mc = easeInOutCubic(clamp((t - s.missionIn) / 0.35)) * (1 - easeInOutCubic(clamp((t - s.missionOut) / 0.35)));
+    const ex = easeInOutCubic(clamp((t - s.exposeIn) / 0.35)) * (1 - easeInOutCubic(clamp((t - s.exposeOut) / 0.35)));
     const grid = [R(220, 250, 740, 440), R(1090, 250, 740, 440), R(220, 760, 740, 440), R(1090, 760, 740, 440)];
     const fit = (r, cell) => { const k = Math.min(cell.w / r.w, cell.h / r.h); return R(cell.x + (cell.w - r.w * k) / 2, cell.y + (cell.h - r.h * k) / 2, r.w * k, r.h * k); };
-    const fr = rectOf('finder', t), cr = rectOf('chrome', t);
+    const fr = front === 'finder' ? rectOf('finder', t) : free, cr = rectOf('chrome', t);
     const tabs = { ...s.tabs, k: clamp((t - s.tabs.at) / 0.3) };
-    const chromeFront = s.front === 'chrome';
+    const chromeFront = front === 'chrome';
     const claudeK = t >= s.claudeOpen && t < s.claudeClose ? clamp((t - s.claudeOpen) / 0.4) : 0;
     const scaleIn = (r, k) => R(r.x + r.w * (1 - k) / 2, r.y + r.h * (1 - k) / 2, r.w * k, r.h * k);
+    const fv = ui.finder, folder = fv.hist[fv.pos];
+    const finderView = { folder, extra: fv.extra, tabs: fv.tabs, tabsAt: fv.tabsAt };
+    const cv = ui.chrome;
+    const chromeFx = { addr: pop(t, cv.addrAt, 1.6), reload: cv.reloadAt > NEVER ? clamp((t - cv.reloadAt) / 0.7) : 1, find: pop(t, cv.findAt, 2.2) };
+    const drawFront = (r) => {
+      if (generic) drawApp(g, front, r, ui[front], t, { wall });
+      else if (chromeFront) { browser(g, r, 1, tabs, chromeFx); overlays(g, r, cv, t); }
+      else {
+        finder(g, r, 1, finderView, t); overlays(g, r, fv, t);
+      }
+    };
 
-    // Behind Finder, Chrome rests in its own spot unless a gesture snapped or filled it while it was in front.
+    // Behind the front app, the others rest in their own spots unless a gesture snapped or filled one while it was in front.
     let ed = editorRest, br = s.chrome.to === browserFront ? browserRest : cr, cl = claudeRest;
     if (mc > 0) {
       g.filter = `blur(${18 * mc}px)`; g.drawImage(wall, 0, 0); g.filter = 'none';
@@ -299,15 +375,36 @@ export function makeScreen(canvas) {
     }
     editor(g, ed, 1);
     if (!chromeFront) browser(g, br, 1, tabs);
-    if (mc > 0) claude(g, cl, mc);
-    finder(g, mc > 0 ? lerpRect(fr, fit(fr, grid[2]), mc) : fr, 1);
-    if (chromeFront) browser(g, mc > 0 ? lerpRect(cr, fit(cr, grid[1]), mc) : cr, 1, tabs);
+    if (mc > 0 && !generic) claude(g, cl, mc);
+    if (front !== 'finder') finder(g, mc > 0 ? lerpRect(fr, fit(fr, grid[2]), mc) : fr, 1, finderView, t);
+    // App Exposé: everything else blurs away and the front app's windows come forward.
+    if (ex > 0) {
+      g.save(); g.globalAlpha = ex; g.filter = 'blur(18px)'; g.drawImage(wall, 0, 0); g.filter = 'none';
+      g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(0, 0, SW, SH); g.restore();
+    }
+    const exCell = (r, i, n) => fit(r, R(200 + i * (1650 / n), 230, 1650 / n - 40, 840));
+    const second = front === 'finder' && t - fv.second < 30;
+    let fRect = generic ? rectOf(front, t) : chromeFront ? cr : rectOf('finder', t);
+    if (mc > 0) fRect = lerpRect(fRect, fit(fRect, grid[front === 'finder' ? 2 : generic ? 3 : 1]), mc);
+    if (ex > 0) fRect = lerpRect(fRect, exCell(fRect, 0, second ? 2 : 1), ex);
+    drawFront(fRect);
+    if (second) {   // Finder's New window: a second window, cascaded
+      const k = easeOutBack(clamp((t - fv.second) / 0.35));
+      let r2 = R(fRect.x + 70, fRect.y + 70, fRect.w * 0.9, fRect.h * 0.9);
+      if (ex > 0) r2 = lerpRect(r2, exCell(r2, 1, 2), ex);
+      finder(g, scaleIn(r2, 0.9 + 0.1 * k), clamp(k * 2), { folder: 'tapdeck', extra: [], tabs: 1 }, t);
+    }
+    if (front === 'finder') {
+      const ik = fv.info ? easeOutCubic(clamp((t - fv.infoAt) / 0.25)) : 1 - easeOutCubic(clamp((t - fv.infoAt) / 0.2));
+      info(g, R(fRect.x + fRect.w - 200, fRect.y + 80, 460, 420), folder, ik * (1 - mc) * (1 - ex));
+    }
     if (mc > 0) {
       g.globalAlpha = mc;
-      ['Zed', 'Chrome', 'Finder', 'Claude'].forEach((n, i) => text(g, n, grid[i].x + grid[i].w / 2, grid[i].y + grid[i].h + 44, 26, '#ffffff', 600, 'center'));
+      ['Zed', 'Chrome', 'Finder', generic ? APPS[front].label || APPS[front].name : 'Claude'].forEach((n, i) => text(g, n, grid[i].x + grid[i].w / 2, grid[i].y + grid[i].h + 44, 26, '#ffffff', 600, 'center'));
       for (let i = 0; i < 3; i++) { rr(g, SW / 2 - 330 + i * 230, MENU + 26, 200, 120, 14); g.save(); g.clip(); g.drawImage(wall, SW / 2 - 330 + i * 230, MENU + 26, 200, 120); g.restore(); g.strokeStyle = i === 0 ? '#ffffff' : 'rgba(255,255,255,0.5)'; g.lineWidth = i === 0 ? 4 : 2; g.stroke(); }
       g.globalAlpha = 1;
     }
+    if (ex > 0) { g.globalAlpha = ex; text(g, generic ? APPS[front].name : NAMES[front], SW / 2, 1150, 30, '#ffffff', 600, 'center'); g.globalAlpha = 1; }
     if (claudeK > 0) claude(g, scaleIn(R(560, 120, 920, 1000), 0.88 + 0.12 * easeOutBack(claudeK, 1.2)), clamp(claudeK * 2));
     // Play / Pause HUD: a light glass square.
     const pp = clamp((t - s.playPause) / 0.2) * (1 - smooth(s.playPause + 0.85, s.playPause + 1.15, t));
@@ -347,7 +444,7 @@ export function makeScreen(canvas) {
       g.restore();
     }
 
-    dock(g, dockIcons, ['finder', 'chrome', 'claude', 'zed', ...(claudeK > 0 ? [] : [])]);
+    dock(g, dockIcons, ['finder', 'chrome', 'zed', generic ? APPS[front].dock : front]);
 
     // Screenshot: a flash, then a thumbnail in the corner.
     const shot = t - s.screenshot;
@@ -365,7 +462,8 @@ export function makeScreen(canvas) {
       if (flash > 0) { g.fillStyle = `rgba(255,255,255,${0.9 * flash})`; g.fillRect(0, 0, SW, SH); }
     }
 
-    menuBar(g, claudeK > 0.3 ? 'Claude' : chromeFront ? 'Chrome' : 'Finder');
+    if (claudeK > 0.3) menuBar(g, 'Claude', APPS.claude.menu);
+    else menuBar(g, generic ? APPS[front].name : NAMES[front], generic ? APPS[front].menu : MENUS[front]);
     g.fillStyle = '#000';
     for (const [x, sx] of [[0, 1], [SW, -1]]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + sx * 40, 0); g.arcTo(x, 0, x, 40, 40); g.closePath(); g.fill(); }
   }

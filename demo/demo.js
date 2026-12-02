@@ -1,29 +1,100 @@
 // "Try it": a virtual MacBook that answers TapDeck's gestures. The screen is the teaser's macOS desktop; the
 // trackpad is the app's water. Phones and iPads use real fingers. On a Mac the browser never sees multi-finger
 // trackpad taps (macOS keeps them), so visitors pick how many fingers and click.
-import { makeScreen } from './screen.js?v=20261120b';
+import { makeScreen } from './screen.js?v=20261202b';
 import { makeRecognizer, RULES, MOUSE_RULES } from './recognizer.js?v=20261120b';
-import { makeWater } from '../water.js?v=20261120b';
+import { makeWater } from '../water.js?v=20261202a';
 
 
-// The app's default packs (Sources/Config/Packs.swift). App packs win while their app is in front.
-const EVERYDAY = { name: 'Everyday Mac', dot: 'rainbow' };
-const BROWSER = { name: 'Chrome', dot: '#4285F4' };
-const BINDINGS = [
-  { key: 'hold3', label: '3 fingers · hold', does: 'Mission Control', pack: EVERYDAY, run: (a, t) => (a.missionControl(t) ? 'Mission Control' : 'Close Mission Control') },
-  { key: 'tap5x1', label: '5 fingers · tap', does: 'Play / pause', pack: EVERYDAY, run: (a, t) => a.playPause(t) },
-  { key: 'corner-top-right', label: 'Top-right corner', does: 'Spotlight', pack: EVERYDAY, run: (a, t) => a.spotlight(t) },
-  { key: 'corner-top-left', label: 'Top-left corner', does: 'Screenshot', pack: EVERYDAY, run: (a, t) => a.screenshot(t) },
-];
-// Chrome in front: the Chrome pack's gestures take over, so the same hold does something else.
-// A binding's run() may return a string to say what actually happened this time.
-const IN_CHROME = [
-  { key: 'tap3x1', label: '3 fingers · tap', does: 'New tab', pack: BROWSER, run: (a, t) => (a.reopenTab(t) ? 'New tab' : 'New tab: the demo stops at four') },
-  { key: 'hold3', label: '3 fingers · hold', does: 'Search tabs', pack: BROWSER, run: () => 'Search tabs' },
-  { key: 'tap4x1', label: '4 fingers · tap', does: 'Reopen closed tab', pack: BROWSER, run: (a, t) => (a.reopenTab(t) ? 'Reopen closed tab' : 'Reopen closed tab: none left to reopen') },
-  { key: 'tap4x2', label: '4 fingers · double tap', does: 'Close tab', pack: BROWSER, run: (a, t) => (a.closeTab(t) ? 'Close tab' : 'Close tab: the last tab stays open') },
-];
+// The app's packs (Sources/Config/Packs.swift), with their default gestures. A pack for the app in front wins over
+// Everyday Mac, which works in every app. A binding's run() may return a string to say what actually happened this time.
 const COUNT = ['', 'tap', 'double tap', 'triple tap'];
+const CORNER = { 'corner-top-left': 'Top-left corner', 'corner-top-right': 'Top-right corner' };
+const label = (key) => CORNER[key] || key.replace(/^hold(\d)$/, '$1 fingers · hold').replace(/^tap(\d)x(\d)$/, (_, f, c) => `${f} fingers · ${COUNT[c]}`);
+const op = (name) => (a, t) => a.op(name, t);
+/// A pack's bindings from [gesture, what it does, run] rows.
+const pack = (name, dot, rows) => rows.map(([key, does, run, extra]) => ({ key, label: label(key), does, pack: { name, dot }, run, extra }));
+
+const EVERYDAY = pack('Everyday Mac', 'rainbow', [
+  ['hold3', 'Mission Control', (a, t) => (a.missionControl(t) ? 'Mission Control' : 'Close Mission Control')],
+  ['hold4', 'App Exposé', (a, t) => (a.appExpose(t) ? 'App Exposé' : 'Close App Exposé')],
+  ['tap5x1', 'Play / pause', (a, t) => a.playPause(t)],
+  // From the pack's library, a switch away in Settings › Packs; shown in the list only while Everyday Mac is picked.
+  ['corner-top-left', 'Screenshot of an area', (a, t) => a.screenshot(t), true],
+  ['corner-top-right', 'Spotlight', (a, t) => a.spotlight(t), true],
+  ['tap4x3', 'Snap window left', (a, t) => a.move('left', t), true],
+  ['tap5x2', 'Snap window right', (a, t) => a.move('right', t), true],
+]);
+// Mission Control and App Exposé stay up until something else happens; only their own holds keep them.
+const OVERVIEW = new Set(['Mission Control', 'App Exposé']);
+
+const FINDER = pack('Finder', '#3d8af7', [
+  ['tap3x1', 'New window', op('newWindow')], ['tap3x2', 'New folder', op('newFolder')], ['hold3', 'Get Info', op('getInfo')],
+  ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New tab', op('newTab')], ['hold5', 'Duplicate', op('duplicate')],
+]);
+const CHROME = pack('Chrome', '#4285F4', [
+  ['tap3x1', 'New tab', (a, t) => (a.reopenTab(t) ? 'New tab' : 'New tab: the demo stops at four')],
+  ['tap3x2', 'Address bar', op('addressBar')], ['hold3', 'Reload', op('reload')],
+  ['tap4x1', 'Reopen closed tab', (a, t) => (a.reopenTab(t) ? 'Reopen closed tab' : 'Reopen closed tab: none left to reopen')],
+  ['tap4x2', 'Close tab', (a, t) => (a.closeTab(t) ? 'Close tab' : 'Close tab: the last tab stays open')],
+  ['hold4', 'Find', op('find')], ['hold5', 'Next tab', op('nextTab')],
+]);
+const CLAUDE = pack('Claude', '#D97757', [
+  ['tap3x1', 'New session', op('newSession')], ['tap3x2', 'Command palette', op('palette')], ['hold3', 'Show / hide sidebar', op('sidebar')],
+  ['tap4x1', 'Previous session', op('prevSession')], ['tap4x2', 'Next session', op('nextSession')], ['hold4', 'Search', op('search')],
+  ['hold5', 'Show terminal', op('terminal')],
+]);
+const TERMINAL = pack('Terminal', '#5566E0', [
+  ['tap3x1', 'New tab', op('newTab')], ['tap3x2', 'Split right', op('splitRight')], ['hold3', 'Clear', op('clear')],
+  ['tap4x1', 'Previous tab', op('prevTab')], ['tap4x2', 'Next tab', op('nextTab')], ['hold4', 'Close tab', op('closeTab')], ['hold5', 'Find', op('find')],
+]);
+// Its gestures sit outside the Terminal pack's slots, so both packs work together in the terminal.
+const AI_CLI = pack('Claude Code & Codex', '#C15F3C', [
+  ['tap5x1', '/compact', op('compact')], ['tap4x3', '/usage', op('usage')], ['tap5x3', '/model', op('model')], ['tap3x3', '/btw', op('btw')],
+]);
+const CURSOR = pack('Cursor', '#8A8F99', [
+  ['tap3x1', 'New agent', op('newAgent')], ['tap3x2', 'Command palette', op('palette')], ['hold3', 'Terminal', op('terminal')],
+  ['tap4x1', 'Changes', op('changes')], ['tap4x2', 'Files', op('files')], ['hold4', 'Browser', op('browser')], ['hold5', 'Open IDE', op('ide')],
+]);
+// No 4-finger taps in OBS: a stray touch there must never start or stop a recording.
+const OBS = pack('OBS', '#3c4cff', [
+  ['tap3x1', 'Start / stop recording', op('record')], ['tap3x2', 'Pause / resume recording', op('pause')], ['hold3', 'Screenshot', op('screenshot')],
+  ['hold4', 'Studio Mode', op('studio')], ['hold5', 'Transition', op('transition')],
+]);
+const OBSIDIAN = pack('Obsidian', '#7C5CDB', [
+  ['tap3x1', 'Command palette', op('palette')], ['tap3x2', 'Quick switcher', op('switcher')], ['hold3', 'Reading / editing view', op('reading')],
+  ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New note', op('newNote')], ['hold5', 'Search', op('search')],
+]);
+const NOTION = pack('Notion', '#37352F', [
+  ['tap3x1', 'Search', op('search')], ['tap3x2', 'New page', op('newPage')], ['hold3', 'Show / hide sidebar', op('sidebar')],
+  ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New tab', op('newTab')], ['hold5', 'Comment', op('comment')],
+]);
+const SPOTIFY = pack('Spotify', '#1DB954', [
+  ['tap3x1', 'Play / pause', op('playPause')], ['tap3x2', 'Search', op('search')], ['hold3', 'Shuffle', op('shuffle')],
+  ['tap4x1', 'Previous', op('previous')], ['tap4x2', 'Next', op('next')], ['hold4', 'Volume up', op('volumeUp')], ['hold5', 'Repeat', op('repeat')],
+]);
+
+/// The apps you can put in front: what the screen shows (screen.js / apps.js), their packs in order, and what to say.
+const APPS = {
+  everyday: { name: 'Everyday Mac', screen: 'calendar', packs: [], intro: 'Everyday Mac: these work in every app (here, Calendar)' },
+  finder: { name: 'Finder', screen: 'finder', packs: [FINDER] },
+  chrome: { name: 'Chrome', screen: 'chrome', packs: [CHROME] },
+  claude: { name: 'Claude', screen: 'claude', packs: [CLAUDE] },
+  ghostty: { name: 'Ghostty', screen: 'ghostty', packs: [TERMINAL], intro: 'Ghostty is in front: the Terminal pack takes over' },
+  claudecode: { name: 'Claude Code', screen: 'claudecode', packs: [AI_CLI, TERMINAL], intro: 'Claude Code in Ghostty: its slash commands join the Terminal pack' },
+  cursor: { name: 'Cursor', screen: 'cursor', packs: [CURSOR] },
+  obs: { name: 'OBS Studio', screen: 'obs', packs: [OBS], intro: 'OBS is in front: its OBS pack takes over (set its keys in OBS › Hotkeys)' },
+  obsidian: { name: 'Obsidian', screen: 'obsidian', packs: [OBSIDIAN] },
+  notion: { name: 'Notion', screen: 'notion', packs: [NOTION] },
+  spotify: { name: 'Spotify', screen: 'spotify', packs: [SPOTIFY] },
+};
+/// The front app's packs first, then whatever of Everyday Mac they leave free.
+function bindingsFor(app) {
+  const out = [];
+  for (const b of [...APPS[app].packs.flat(), ...EVERYDAY]) if (!out.some((x) => x.key === b.key)) out.push(b);
+  return out;
+}
+
 
 function start(root) {
   const screenCanvas = root.querySelector('.demo-screen canvas');
@@ -37,23 +108,25 @@ function start(root) {
   const ensure = () => {
     if (screen) return;
     screen = makeScreen(screenCanvas);
-    // Without WebGL2 there's no water, but the gestures still work.
-    water = makeWater(pad.querySelector('canvas'), { element: true, fingerRadius: 0.07, dark: false }) || { press() {}, lift() {}, splash() {} };
-    screen.act.front(front);
+    // Without WebGL2 there's no water, but the gestures still work. Fingertips are about the app's size (0.03 of the
+    // pad's height); at 0.07 four of them merged into one dent that flooded the pad.
+    water = makeWater(pad.querySelector('canvas'), { element: true, fingerRadius: 0.035, dark: false }) || { press() {}, lift() {}, splash() {} };
+    screen.act.front(APPS[front].screen);
     screen.ready.then(() => screen.draw(now()));
   };
   const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) { near.disconnect(); ensure(); } }, { rootMargin: '100% 0px' });
   near.observe(root);
   const now = () => performance.now() / 1000;
-  let front = 'finder';
+  let front = 'everyday';
   let fingers = 4;
 
-  const bindings = () => (front === 'chrome' ? [...IN_CHROME, ...BINDINGS.filter((b) => !IN_CHROME.some((c) => c.key === b.key))] : BINDINGS);
+  const bindings = () => bindingsFor(front);
 
   // Cheat sheet: what each gesture does with the current app in front.
   function renderCheat() {
     cheat.innerHTML = '';
     for (const b of bindings()) {
+      if (b.extra && front !== 'everyday') continue;
       const li = document.createElement('li');
       li.dataset.key = b.key;
       li.innerHTML = `<span class="dot"></span><b></b><span class="does"></span>`;
@@ -86,8 +159,7 @@ function start(root) {
     const key = g.kind === 'corner' ? `corner-${g.corner}` : g.kind === 'hold' ? `hold${g.fingers}` : `tap${g.fingers}x${g.count}`;
     const b = bindings().find((x) => x.key === key);
     const what = g.kind === 'corner' ? `${g.corner.replace('-', ' ')} corner` : `${g.fingers} finger${g.fingers > 1 ? 's' : ''} · ${g.kind === 'hold' ? 'hold' : COUNT[g.count]}`;
-    // Mission Control stays up until something else happens; its own hold toggles it.
-    if (key !== 'hold3') screen.act.closeMissionControl(now());
+    if (!b || !OVERVIEW.has(b.does)) screen.act.closeMissionControl(now());
     if (!b) {
       say(`${what}: not set up here. Try one from the list.`, null, false);
       return;
@@ -114,7 +186,7 @@ function start(root) {
   // end exactly at the corner zone's inner edge (styles.css), so what you see is what counts.
   const corners = ([u, v]) => (u < RULES.cornerSize || u > 1 - RULES.cornerSize) && v < RULES.cornerSize;
   // A click stands for several fingertips side by side, so the water shows them all.
-  const spread = ([u, v], n) => Array.from({ length: n }, (_, i) => [u + (i - (n - 1) / 2) * 0.075, v + Math.abs(i - (n - 1) / 2) * 0.03]);
+  const spread = ([u, v], n) => Array.from({ length: n }, (_, i) => [u + (i - (n - 1) / 2) * 0.09, v + Math.abs(i - (n - 1) / 2) * 0.035]);
 
   let mouse = null;
   pad.addEventListener('pointerdown', (e) => {
@@ -173,15 +245,29 @@ function start(root) {
     if (['3', '4', '5'].includes(e.key)) pick(Number(e.key));
   });
 
-  // Front app: the same tap does different things in Finder and Chrome.
-  const apps = root.querySelectorAll('.demo-apps button');
-  for (const b of apps) b.addEventListener('click', () => {
+  // Front app: the same tap does different things in each app. Arrow keys move along the icons.
+  const apps = [...root.querySelectorAll('.demo-apps button')];
+  const nowName = root.querySelector('.demo-apps .now b');
+  const choose = (b) => {
     front = b.dataset.app;
     ensure();
-    screen.act.front(front);
+    screen.act.front(APPS[front].screen);
     for (const x of apps) x.setAttribute('aria-pressed', String(x === b));
+    nowName.textContent = APPS[front].name;
     renderCheat();
-    say(front === 'chrome' ? 'Chrome is in front: its Chrome pack takes over' : 'Finder is in front', front === 'chrome' ? BROWSER : EVERYDAY);
+    const first = (APPS[front].packs[0] || EVERYDAY)[0].pack;
+    say(APPS[front].intro || `${APPS[front].name} is in front: its ${first.name} pack takes over`, first);
+  };
+  apps.forEach((b, i) => {
+    b.addEventListener('click', () => choose(b));
+    b.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const next = apps[(i + d + apps.length) % apps.length];
+      next.focus();
+      choose(next);
+    });
   });
 
   // Touch screens get real fingers, so the picker hides there.

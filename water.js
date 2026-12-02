@@ -5,6 +5,9 @@
 // trackpad) and is driven by its owner through press(), lift() and splash().
 export function makeWater(canvas, { element = false, autoDrops = !element, fingerRadius = 0.03, dark: theme = null } = {}) {
   // `dark`: true or false fixes the look; null follows the system setting.
+  // A small element is a cup, not a pond: its ripples die out within a couple of seconds, so taps don't pile up
+  // into one sloshing surface. The page's background keeps the app's long-lived ripples.
+  const settle = element ? 0.9955 : 0.9992;
   const gl = canvas && canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
   // Software rendering (graphics acceleration off) can't keep up and stalls the page: leave the canvas empty.
@@ -44,6 +47,7 @@ export function makeWater(canvas, { element = false, autoDrops = !element, finge
   uniform vec4 size;      // width, height (CSS px), time, dark
   uniform vec4 counts;    // fingers, blobs, cell width, cell height (uv)
   uniform vec4 tune;      // velocity damping, wave speed², reduce motion, energy
+  uniform float settle;   // how much height survives each step
   uniform vec3 base;      // floor colour
   uniform vec4 fingers[${MAX_FINGERS}];
   uniform vec4 blobPos[6];
@@ -59,7 +63,7 @@ export function makeWater(canvas, { element = false, autoDrops = !element, finge
                  + texture(state, uv - vec2(0, c.y)).r + texture(state, uv + vec2(0, c.y)).r;
     float next = h + (h - here.g) * tune.x + tune.y * (around - 4.0 * h);
     next = mix(next, around * 0.25, 0.012);
-    next *= 0.9992;
+    next *= settle;
     float aspect = size.x / size.y;
     for (int i = 0; i < ${MAX_FINGERS}; i++) {
       if (i >= int(counts.x)) break;
@@ -167,7 +171,7 @@ export function makeWater(canvas, { element = false, autoDrops = !element, finge
     if (!built) { for (const s of shaders) { const log = gl.getShaderInfoLog(s); if (log) console.warn(log); } return false; }
     for (const x of [sim, draw]) {
       x.loc = {};
-      for (const n of ['state', 'size', 'counts', 'tune', 'base', 'fingers', 'blobPos', 'blobCol']) x.loc[n] = gl.getUniformLocation(x.p, n);
+      for (const n of ['state', 'size', 'counts', 'tune', 'settle', 'base', 'fingers', 'blobPos', 'blobCol']) x.loc[n] = gl.getUniformLocation(x.p, n);
     }
     canvas.classList.add('on');
     return true;
@@ -238,6 +242,7 @@ export function makeWater(canvas, { element = false, autoDrops = !element, finge
     gl.uniform4f(loc.size, cssW, cssH, reduceMotion.matches ? 0 : t, isDark ? 1 : 0);
     gl.uniform4f(loc.counts, nFingers, BLOBS.length, 1 / gw, 1 / gh);
     gl.uniform4f(loc.tune, 0.982, 0.24, reduceMotion.matches ? 1 : 0, energy);
+    gl.uniform1f(loc.settle, settle);
     gl.uniform3fv(loc.base, isDark ? [0.055, 0.062, 0.078] : [0.925, 0.937, 0.955]);
     gl.uniform4fv(loc.fingers, fingerData);
     gl.uniform4fv(loc.blobPos, blobPos);
@@ -292,8 +297,10 @@ export function makeWater(canvas, { element = false, autoDrops = !element, finge
       uniforms(sim.loc, t, n);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       current = 1 - current;
-      if (splashSteps > 0) { splashSteps--; if (splashSteps === 0) n = pressed; }
+      if (!element && splashSteps > 0 && --splashSteps === 0) n = pressed;
     }
+    // On the trackpad a splash lasts five frames (about ten steps), as in the app; five steps was half its push.
+    if (element && steps > 0 && splashSteps > 0 && --splashSteps === 0) n = pressed;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(draw.p);
