@@ -2,7 +2,7 @@
 // trackpad is the app's water. Phones and iPads use real fingers. On a Mac the browser never sees multi-finger
 // trackpad taps (macOS keeps them), so visitors pick how many fingers and click.
 import { makeScreen } from './screen.js?v=20261202b';
-import { makeRecognizer, RULES, MOUSE_RULES } from './recognizer.js?v=20261120b';
+import { makeRecognizer, RULES, MOUSE_RULES } from './recognizer.js?v=20261202c';
 import { makeWater } from '../water.js?v=20261202a';
 
 
@@ -12,8 +12,9 @@ const COUNT = ['', 'tap', 'double tap', 'triple tap'];
 const CORNER = { 'corner-top-left': 'Top-left corner', 'corner-top-right': 'Top-right corner' };
 const label = (key) => CORNER[key] || key.replace(/^hold(\d)$/, '$1 fingers · hold').replace(/^tap(\d)x(\d)$/, (_, f, c) => `${f} fingers · ${COUNT[c]}`);
 const op = (name) => (a, t) => a.op(name, t);
-/// A pack's bindings from [gesture, what it does, run] rows.
-const pack = (name, dot, rows) => rows.map(([key, does, run, extra]) => ({ key, label: label(key), does, pack: { name, dot }, run, extra }));
+/// A pack's bindings from [gesture, what it does, run] rows. `keys` is the shortcut each gesture replaces, as the app
+/// presses it (Packs.swift), so the demo can show what you'd otherwise type.
+const pack = (name, dot, rows, keys = {}) => rows.map(([key, does, run, extra]) => ({ key, label: label(key), does, keys: keys[key], pack: { name, dot }, run, extra }));
 
 const EVERYDAY = pack('Everyday Mac', 'rainbow', [
   ['hold3', 'Mission Control', (a, t) => (a.missionControl(t) ? 'Mission Control' : 'Close Mission Control')],
@@ -24,55 +25,55 @@ const EVERYDAY = pack('Everyday Mac', 'rainbow', [
   ['corner-top-right', 'Spotlight', (a, t) => a.spotlight(t), true],
   ['tap4x3', 'Snap window left', (a, t) => a.move('left', t), true],
   ['tap5x2', 'Snap window right', (a, t) => a.move('right', t), true],
-]);
+], { hold3: '⌃↑', hold4: '⌃↓', tap5x1: '⏯ key', 'corner-top-left': '⇧⌘4', 'corner-top-right': '⌘Space', tap4x3: 'fn⌃←', tap5x2: 'fn⌃→' });
 // Mission Control and App Exposé stay up until something else happens; only their own holds keep them.
 const OVERVIEW = new Set(['Mission Control', 'App Exposé']);
 
 const FINDER = pack('Finder', '#3d8af7', [
   ['tap3x1', 'New window', op('newWindow')], ['tap3x2', 'New folder', op('newFolder')], ['hold3', 'Get Info', op('getInfo')],
   ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New tab', op('newTab')], ['hold5', 'Duplicate', op('duplicate')],
-]);
+], { tap3x1: '⌘N', tap3x2: '⇧⌘N', hold3: '⌘I', tap4x1: '⌘[', tap4x2: '⌘]', hold4: '⌘T', hold5: '⌘D' });
 const CHROME = pack('Chrome', '#4285F4', [
   ['tap3x1', 'New tab', (a, t) => (a.reopenTab(t) ? 'New tab' : 'New tab: the demo stops at four')],
   ['tap3x2', 'Address bar', op('addressBar')], ['hold3', 'Reload', op('reload')],
   ['tap4x1', 'Reopen closed tab', (a, t) => (a.reopenTab(t) ? 'Reopen closed tab' : 'Reopen closed tab: none left to reopen')],
   ['tap4x2', 'Close tab', (a, t) => (a.closeTab(t) ? 'Close tab' : 'Close tab: the last tab stays open')],
   ['hold4', 'Find', op('find')], ['hold5', 'Next tab', op('nextTab')],
-]);
+], { tap3x1: '⌘T', tap3x2: '⌘L', hold3: '⌘R', tap4x1: '⇧⌘T', tap4x2: '⌘W', hold4: '⌘F', hold5: '⌃⇥' });
 const CLAUDE = pack('Claude', '#D97757', [
   ['tap3x1', 'New session', op('newSession')], ['tap3x2', 'Command palette', op('palette')], ['hold3', 'Show / hide sidebar', op('sidebar')],
   ['tap4x1', 'Previous session', op('prevSession')], ['tap4x2', 'Next session', op('nextSession')], ['hold4', 'Search', op('search')],
   ['hold5', 'Show terminal', op('terminal')],
-]);
+], { tap3x1: '⌘N', tap3x2: '⌘K', hold3: '⌘B', tap4x1: '⇧⌘[', tap4x2: '⇧⌘]', hold4: '⇧⌘K', hold5: '⌘J' });
 const TERMINAL = pack('Terminal', '#5566E0', [
   ['tap3x1', 'New tab', op('newTab')], ['tap3x2', 'Split right', op('splitRight')], ['hold3', 'Clear', op('clear')],
   ['tap4x1', 'Previous tab', op('prevTab')], ['tap4x2', 'Next tab', op('nextTab')], ['hold4', 'Close tab', op('closeTab')], ['hold5', 'Find', op('find')],
-]);
+], { tap3x1: '⌘T', tap3x2: '⌘D', hold3: '⌘K', tap4x1: '⌃⇧⇥', tap4x2: '⌃⇥', hold4: '⌘W', hold5: '⌘F' });
 // Its gestures sit outside the Terminal pack's slots, so both packs work together in the terminal.
 const AI_CLI = pack('Claude Code & Codex', '#C15F3C', [
   ['tap5x1', '/compact', op('compact')], ['tap4x3', '/usage', op('usage')], ['tap5x3', '/model', op('model')], ['tap3x3', '/btw', op('btw')],
-]);
+], { tap5x1: '/compact ⏎', tap4x3: '/usage ⏎', tap5x3: '/model ⏎', tap3x3: '/btw' });
 const CURSOR = pack('Cursor', '#8A8F99', [
   ['tap3x1', 'New agent', op('newAgent')], ['tap3x2', 'Command palette', op('palette')], ['hold3', 'Terminal', op('terminal')],
   ['tap4x1', 'Changes', op('changes')], ['tap4x2', 'Files', op('files')], ['hold4', 'Browser', op('browser')], ['hold5', 'Open IDE', op('ide')],
-]);
+], { tap3x1: '⌘N', tap3x2: '⌘K', hold3: '⌘J', tap4x1: '⌘E', tap4x2: '⌘G', hold4: '⇧⌘B', hold5: '⇧⌘N' });
 // No 4-finger taps in OBS: a stray touch there must never start or stop a recording.
 const OBS = pack('OBS', '#3c4cff', [
   ['tap3x1', 'Start / stop recording', op('record')], ['tap3x2', 'Pause / resume recording', op('pause')], ['hold3', 'Screenshot', op('screenshot')],
   ['hold4', 'Studio Mode', op('studio')], ['hold5', 'Transition', op('transition')],
-]);
+], { tap3x1: '⌃⌥⌘R', tap3x2: '⌃⌥⌘P', hold3: '⌃⌥⌘S', hold4: '⌃⌥⌘M', hold5: '⌃⌥⌘T' });
 const OBSIDIAN = pack('Obsidian', '#7C5CDB', [
   ['tap3x1', 'Command palette', op('palette')], ['tap3x2', 'Quick switcher', op('switcher')], ['hold3', 'Reading / editing view', op('reading')],
   ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New note', op('newNote')], ['hold5', 'Search', op('search')],
-]);
+], { tap3x1: '⌘P', tap3x2: '⌘O', hold3: '⌘E', tap4x1: '⌥⌘←', tap4x2: '⌥⌘→', hold4: '⌘N', hold5: '⇧⌘F' });
 const NOTION = pack('Notion', '#37352F', [
   ['tap3x1', 'Search', op('search')], ['tap3x2', 'New page', op('newPage')], ['hold3', 'Show / hide sidebar', op('sidebar')],
   ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New tab', op('newTab')], ['hold5', 'Comment', op('comment')],
-]);
+], { tap3x1: '⌘P', tap3x2: '⌘N', hold3: '⌘\\', tap4x1: '⌘[', tap4x2: '⌘]', hold4: '⌘T', hold5: '⇧⌘M' });
 const SPOTIFY = pack('Spotify', '#1DB954', [
   ['tap3x1', 'Play / pause', op('playPause')], ['tap3x2', 'Search', op('search')], ['hold3', 'Shuffle', op('shuffle')],
   ['tap4x1', 'Previous', op('previous')], ['tap4x2', 'Next', op('next')], ['hold4', 'Volume up', op('volumeUp')], ['hold5', 'Repeat', op('repeat')],
-]);
+], { tap3x1: 'Space', tap3x2: '⌘L', hold3: '⌘S', tap4x1: '⏮ key', tap4x2: '⏭ key', hold4: '⌘↑', hold5: '⌘R' });
 
 /// The apps you can put in front: what the screen shows (screen.js / apps.js), their packs in order, and what to say.
 const APPS = {
@@ -130,6 +131,7 @@ function start(root) {
       const li = document.createElement('li');
       li.dataset.key = b.key;
       li.innerHTML = `<span class="dot"></span><b></b><span class="does"></span>`;
+      if (b.keys) { const k = document.createElement('kbd'); k.textContent = b.keys; li.querySelector('.does').after(k); }
       li.querySelector('.dot').style.background = b.pack.dot === 'rainbow' ? 'var(--rainbow-x)' : b.pack.dot;
       li.querySelector('b').textContent = b.label;
       li.querySelector('.does').textContent = b.does;
@@ -139,10 +141,13 @@ function start(root) {
   renderCheat();
 
   let pillTimer = 0;
-  function say(textContent, pack, ok = true) {
+  /// `keys`: the shortcut the gesture just replaced, shown after the caption ("instead of ⌘W").
+  function say(textContent, pack, ok = true, keys = '') {
     pill.className = `demo-pill show${ok ? '' : ' hint'}`;
     pill.querySelector('.dot').style.background = !pack ? 'transparent' : pack.dot === 'rainbow' ? 'var(--rainbow-x)' : pack.dot;
     pill.querySelector('.text').textContent = textContent;
+    pill.querySelector('.keys').hidden = !keys;
+    pill.querySelector('.keys kbd').textContent = keys;
     clearTimeout(pillTimer);
     pillTimer = setTimeout(() => pill.classList.remove('show'), 2600);
   }
@@ -165,13 +170,13 @@ function start(root) {
       return;
     }
     const did = b.run(screen.act, now());
-    say(`${what} → ${typeof did === 'string' ? did : b.does}`, b.pack);
+    say(`${what} → ${typeof did === 'string' ? did : b.does}`, b.pack, true, b.keys);
     light(key);
   }
   // A touch that was neither a tap nor a hold would otherwise do nothing at all; say why.
   function onReject({ reason, duration }) {
-    say(reason === 'moved' ? (duration > 0.5 ? 'You moved while holding: keep still for 1.5 s' : 'You moved while tapping: keep still')
-      : 'That was a long press: tap quickly, or hold for 1.5 s for a hold', null, false);
+    say(reason === 'moved' ? (duration > 0.5 ? 'You moved while holding: rest your fingers still for a moment' : 'You moved while tapping: keep still')
+      : 'That was a long press: tap quickly, or keep resting for a hold', null, false);
   }
   const onHolding = (k) => { ring.style.setProperty('--k', k); ring.classList.toggle('on', k > 0); };
   const aspect = () => { const r = pad.getBoundingClientRect(); return r.width / r.height || 1; };
@@ -218,7 +223,15 @@ function start(root) {
     mouseRec.update([], e.timeStamp / 1000);
   };
   pad.addEventListener('pointerup', up);
-  pad.addEventListener('pointercancel', up);
+  // A press the page loses (the browser cancels it, capture goes elsewhere) is forgotten, not read as a tap.
+  const lose = (e) => {
+    if (!mouse || e.pointerType === 'touch') return;
+    mouse = null;
+    water.lift();
+    mouseRec.cancel();
+  };
+  pad.addEventListener('pointercancel', lose);
+  pad.addEventListener('lostpointercapture', lose);
 
   let lastTouch = [];
   const touchPoints = (e) => [...e.touches].map((t) => toUV(t.clientX, t.clientY));
@@ -229,12 +242,20 @@ function start(root) {
     if (pts.length) { water.press(pts); lastTouch = pts; } else { water.lift(); water.splash(lastTouch); }
     touchRec.update(pts, e.timeStamp / 1000);
   };
-  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) pad.addEventListener(type, onTouch, { passive: false });
+  for (const type of ['touchstart', 'touchmove', 'touchend']) pad.addEventListener(type, onTouch, { passive: false });
+  // The system took the touch (a call, a swipe from the edge): drop it rather than reading the fingers' lift as a tap.
+  pad.addEventListener('touchcancel', (e) => { e.preventDefault(); lastTouch = []; water.lift(); touchRec.cancel(); onHolding(0); }, { passive: false });
+  // Switching tabs or windows mid-press: the release never reaches this page, so forget the press.
+  const forget = () => { if (mouse) { mouse = null; mouseRec.cancel(); } touchRec.cancel(); water?.lift(); onHolding(0); };
+  addEventListener('blur', forget);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
 
   // Finger picker: buttons, or the keys 3, 4 and 5 while the demo is on screen.
   const picker = root.querySelectorAll('.demo-fingers button');
+  const padHint = root.querySelector('.pad-hint .mouse-only b');
   const pick = (n) => {
     fingers = n;
+    if (padHint) padHint.textContent = `${n} fingers`;
     for (const b of picker) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === n));
   };
   for (const b of picker) b.addEventListener('click', () => pick(Number(b.dataset.n)));
