@@ -1,7 +1,7 @@
 // "Try it": a virtual MacBook that answers TapDeck's gestures. The screen is the teaser's macOS desktop; the
 // trackpad is the app's water. Phones and iPads use real fingers. On a Mac the browser never sees multi-finger
 // trackpad taps (macOS keeps them), so visitors pick how many fingers and click.
-import { makeScreen } from './screen.js?v=20261202b';
+import { makeScreen } from './screen.js?v=20261206a';
 import { makeRecognizer, RULES, MOUSE_RULES } from './recognizer.js?v=20261202c';
 import { makeWater } from '../water.js?v=20261202a';
 
@@ -30,25 +30,29 @@ const EVERYDAY = pack('Everyday Mac', 'rainbow', [
 const OVERVIEW = new Set(['Mission Control', 'App Exposé']);
 
 const FINDER = pack('Finder', '#3d8af7', [
-  ['tap3x1', 'New window', op('newWindow')], ['tap3x2', 'New folder', op('newFolder')], ['hold3', 'Get Info', op('getInfo')],
-  ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New tab', op('newTab')], ['hold5', 'Duplicate', op('duplicate')],
-], { tap3x1: '⌘N', tap3x2: '⇧⌘N', hold3: '⌘I', tap4x1: '⌘[', tap4x2: '⌘]', hold4: '⌘T', hold5: '⌘D' });
+  ['tap3x1', 'New folder', op('newFolder')], ['tap3x2', 'Go to folder', op('goToFolder')], ['hold3', 'Get Info', op('getInfo')],
+  ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'Copy path', op('copyPath')], ['hold5', 'Move item here', op('moveHere')],
+], { tap3x1: '⇧⌘N', tap3x2: '⇧⌘G', hold3: '⌘I', tap4x1: '⌘[', tap4x2: '⌘]', hold4: '⌥⌘C', hold5: '⌥⌘V' });
 const CHROME = pack('Chrome', '#4285F4', [
   ['tap3x1', 'New tab', (a, t) => (a.reopenTab(t) ? 'New tab' : 'New tab: the demo stops at four')],
-  ['tap3x2', 'Address bar', op('addressBar')], ['hold3', 'Reload', op('reload')],
+  ['tap3x2', 'Address bar', op('addressBar')], ['hold3', 'Next tab', op('nextTab')],
   ['tap4x1', 'Reopen closed tab', (a, t) => (a.reopenTab(t) ? 'Reopen closed tab' : 'Reopen closed tab: none left to reopen')],
   ['tap4x2', 'Close tab', (a, t) => (a.closeTab(t) ? 'Close tab' : 'Close tab: the last tab stays open')],
-  ['hold4', 'Find', op('find')], ['hold5', 'Next tab', op('nextTab')],
-], { tap3x1: '⌘T', tap3x2: '⌘L', hold3: '⌘R', tap4x1: '⇧⌘T', tap4x2: '⌘W', hold4: '⌘F', hold5: '⌃⇥' });
+  ['hold4', 'Find', op('find')], ['hold5', 'Reload', op('reload')],
+], { tap3x1: '⌘T', tap3x2: '⌘L', hold3: '⌃⇥', tap4x1: '⇧⌘T', tap4x2: '⌘W', hold4: '⌘F', hold5: '⌘R' });
 const CLAUDE = pack('Claude', '#D97757', [
-  ['tap3x1', 'New session', op('newSession')], ['tap3x2', 'Command palette', op('palette')], ['hold3', 'Show / hide sidebar', op('sidebar')],
-  ['tap4x1', 'Previous session', op('prevSession')], ['tap4x2', 'Next session', op('nextSession')], ['hold4', 'Search', op('search')],
+  ['tap3x1', 'New session', op('newSession')], ['tap3x2', 'Command palette', op('palette')], ['hold3', 'Show changes', op('changes')],
+  ['tap4x1', 'Show browser', op('browser')], ['tap4x2', 'Next waiting session', op('nextWaiting')], ['hold4', 'Split view', op('split')],
   ['hold5', 'Show terminal', op('terminal')],
-], { tap3x1: '⌘N', tap3x2: '⌘K', hold3: '⌘B', tap4x1: '⇧⌘[', tap4x2: '⇧⌘]', hold4: '⇧⌘K', hold5: '⌘J' });
+], { tap3x1: '⌘N', tap3x2: '⌘K', hold3: '⇧⌘D', tap4x1: '⇧⌘B', tap4x2: '⇧⌘J', hold4: 'View › Split View', hold5: '⌘J' });
+// Taps build a grid of panes: 2 fingers split right, 3 split down, 4 finish a 2×2 grid. The older commands moved to
+// double taps and holds.
 const TERMINAL = pack('Terminal', '#5566E0', [
-  ['tap3x1', 'New tab', op('newTab')], ['tap3x2', 'Split right', op('splitRight')], ['hold3', 'Clear', op('clear')],
-  ['tap4x1', 'Previous tab', op('prevTab')], ['tap4x2', 'Next tab', op('nextTab')], ['hold4', 'Close tab', op('closeTab')], ['hold5', 'Find', op('find')],
-], { tap3x1: '⌘T', tap3x2: '⌘D', hold3: '⌘K', tap4x1: '⌃⇧⇥', tap4x2: '⌃⇥', hold4: '⌘W', hold5: '⌘F' });
+  ['tap2x1', 'Split right', op('splitRight')], ['tap3x1', 'Split down', op('splitDown')], ['tap4x1', '2×2 grid', op('grid')],
+  ['tap3x2', 'New tab', op('newTab')], ['tap4x2', 'Next tab', op('nextTab')], ['tap2x2', 'Previous tab', op('prevTab')],
+  ['hold3', 'Clear', op('clear')], ['hold4', 'Close tab', op('closeTab')], ['hold5', 'Find', op('find')],
+  ['tap2x3', 'Reload configuration', op('reloadConfig')],
+], { tap2x1: '⌘D', tap3x1: '⇧⌘D', tap4x1: '⌥⌘← ⇧⌘D', tap3x2: '⌘T', tap4x2: '⌃⇥', tap2x2: '⌃⇧⇥', hold3: '⌘K', hold4: '⌘W', hold5: '⌘F', tap2x3: '⇧⌘,' });
 // Its gestures sit outside the Terminal pack's slots, so both packs work together in the terminal.
 const AI_CLI = pack('Claude Code & Codex', '#C15F3C', [
   ['tap5x1', '/compact', op('compact')], ['tap4x3', '/usage', op('usage')], ['tap5x3', '/model', op('model')], ['tap3x3', '/btw', op('btw')],
@@ -68,12 +72,12 @@ const OBSIDIAN = pack('Obsidian', '#7C5CDB', [
 ], { tap3x1: '⌘P', tap3x2: '⌘O', hold3: '⌘E', tap4x1: '⌥⌘←', tap4x2: '⌥⌘→', hold4: '⌘N', hold5: '⇧⌘F' });
 const NOTION = pack('Notion', '#37352F', [
   ['tap3x1', 'Search', op('search')], ['tap3x2', 'New page', op('newPage')], ['hold3', 'Show / hide sidebar', op('sidebar')],
-  ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New tab', op('newTab')], ['hold5', 'Comment', op('comment')],
-], { tap3x1: '⌘P', tap3x2: '⌘N', hold3: '⌘\\', tap4x1: '⌘[', tap4x2: '⌘]', hold4: '⌘T', hold5: '⇧⌘M' });
+  ['tap4x1', 'Back', op('back')], ['tap4x2', 'Forward', op('forward')], ['hold4', 'New tab', op('newTab')], ['hold5', 'Copy link to page', op('copyLink')],
+], { tap3x1: '⌘P', tap3x2: '⌘N', hold3: '⌘\\', tap4x1: '⌘[', tap4x2: '⌘]', hold4: '⌘T', hold5: '⌘L' });
 const SPOTIFY = pack('Spotify', '#1DB954', [
   ['tap3x1', 'Play / pause', op('playPause')], ['tap3x2', 'Search', op('search')], ['hold3', 'Shuffle', op('shuffle')],
   ['tap4x1', 'Previous', op('previous')], ['tap4x2', 'Next', op('next')], ['hold4', 'Volume up', op('volumeUp')], ['hold5', 'Repeat', op('repeat')],
-], { tap3x1: 'Space', tap3x2: '⌘L', hold3: '⌘S', tap4x1: '⏮ key', tap4x2: '⏭ key', hold4: '⌘↑', hold5: '⌘R' });
+], { tap3x1: '⏯ key', tap3x2: '⌘L', hold3: '⌘S', tap4x1: '⏮ key', tap4x2: '⏭ key', hold4: '⌘↑', hold5: '⌘R' });
 
 /// The apps you can put in front: what the screen shows (screen.js / apps.js), their packs in order, and what to say.
 const APPS = {
@@ -250,7 +254,7 @@ function start(root) {
   addEventListener('blur', forget);
   document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
 
-  // Finger picker: buttons, or the keys 3, 4 and 5 while the demo is on screen.
+  // Finger picker: buttons, or the keys 2 to 5 while the demo is on screen.
   const picker = root.querySelectorAll('.demo-fingers button');
   const padHint = root.querySelector('.pad-hint .mouse-only b');
   const pick = (n) => {
@@ -263,7 +267,7 @@ function start(root) {
   let inView = false;
   addEventListener('keydown', (e) => {
     if (!inView || e.metaKey || e.ctrlKey || e.altKey || /input|textarea/i.test(e.target.tagName)) return;
-    if (['3', '4', '5'].includes(e.key)) pick(Number(e.key));
+    if (['2', '3', '4', '5'].includes(e.key)) pick(Number(e.key));
   });
 
   // Front app: the same tap does different things in each app. Arrow keys move along the icons.

@@ -5,7 +5,7 @@
 ## What it does
 - Gestures: taps, double taps, triple taps and holds with 3, 4 or 5 fingers, plus one-finger corner taps.
 - Per-app: the same gesture runs the right shortcut for the app in front.
-- 46 ready-made shortcut packs, including Chrome, Safari, Firefox, Arc, Dia, Brave, Zen, Ghostty, Terminal, iTerm2, Warp, VS Code, Cursor, Zed, Xcode, JetBrains, Obsidian, Notes, Mail, Finder, Blender, OBS, Discord, Zoom, Teams, Spotify, Claude and Claude Code & Codex.
+- 45 ready-made shortcut packs, including Chrome, Safari, Firefox, Arc, Dia, Brave, Zen, Ghostty, Terminal, iTerm2, Warp, VS Code, Cursor, Zed, Xcode, JetBrains, Obsidian, Notes, Mail, Finder, Blender, OBS, Discord, Zoom, Teams, Spotify, Claude and Claude Code & Codex.
 - Examples: 3-finger tap = new tab in browsers and terminals; 4-finger tap = reopen closed tab in browsers; 3-finger hold = Mission Control; 5-finger tap = play/pause; 5-finger double tap = cheat sheet of every gesture.
 - Claude Code & Codex pack: run /compact, /usage, /model and /btw with a tap instead of typing.
 - Custom gestures: do the gesture on the real trackpad, then pick a keystroke, an app to open, any command from an app's menus, or text to type.

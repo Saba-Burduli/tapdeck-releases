@@ -3,7 +3,7 @@
 // instead of the film's timeline. The wallpaper is original; the Dock shows real app icons.
 import { clamp, smooth, easeOutCubic, easeOutBack, easeInOutCubic } from './ease.js';
 import { FONT, INK, INK2, LINE, FAINT, R, rr, bar, text, lerpRect, windowShell, folderIcon, sparkle } from './draw.js?v=20261202b';
-import { APPS, drawApp, overlays, tick } from './apps.js?v=20261202b';
+import { APPS, drawApp, overlays, tick, palette, toast } from './apps.js?v=20261206a';
 
 const PACK = { browser: { accent: '#7FB2EE' }, claude: { accent: '#D97757' } };
 
@@ -281,20 +281,30 @@ export function makeScreen(canvas) {
 
   // Finder's and Chrome's pack gestures, in the same shape as the apps' ops: (state, now) → what happened, if not the usual.
   const finderOps = {
-    newWindow(f, t) { if (t - f.second < 30) return 'New window: the demo stops at two'; f.second = t; },
     newFolder(f, t) {
       if (f.hist[f.pos] !== 'tapdeck') { f.hist = [...f.hist.slice(0, f.pos + 1), 'tapdeck']; f.pos = f.hist.length - 1; }
       if (f.extra.length >= 3) return 'New folder: enough folders for now';
       f.extra.push([f.extra.length ? `untitled folder ${f.extra.length + 1}` : 'untitled folder', t]);
     },
+    // The Go to Folder sheet, with a path typed in; then that folder opens.
+    goToFolder(f, t) {
+      const to = f.hist[f.pos] === 'Sources' ? 'tapdeck' : 'Sources';
+      palette(f, t, 'Go to Folder', to === 'Sources' ? '~/Documents/tapdeck/Sources' : '~/Documents/tapdeck', [to === 'Sources' ? '~/Documents/tapdeck/Sources' : '~/Documents/tapdeck']);
+      f.hist = [...f.hist.slice(0, f.pos + 1), to]; f.pos = f.hist.length - 1;
+    },
     getInfo(f, t) { f.info = !f.info; f.infoAt = t; return f.info ? 'Get Info' : 'Close Info'; },
     back(f) { if (f.pos === 0) return 'Back: nothing earlier'; f.pos--; },
     forward(f) { if (f.pos >= f.hist.length - 1) return 'Forward: nothing later'; f.pos++; },
-    newTab(f, t) { if (f.tabs >= 3) return 'New tab: the demo stops at three'; f.tabs++; f.tabsAt = t; },
-    duplicate(f, t) {
-      if (f.hist[f.pos] !== 'tapdeck') return 'Duplicate: open the tapdeck folder first';
-      if (f.extra.some(([n]) => n === 'README copy.md')) return 'Duplicate: README is already duplicated';
-      f.extra.push(['README copy.md', t]);
+    copyPath(f, t) {
+      const path = f.hist[f.pos] === 'Sources' ? '~/Documents/tapdeck/Sources' : '~/Documents/tapdeck';
+      toast(f, `Copied ${path}`, t);
+    },
+    // Finder has no Cut: copy a file, then this moves it here.
+    moveHere(f, t) {
+      if (f.hist[f.pos] !== 'tapdeck') return 'Move item here: open the tapdeck folder first';
+      if (f.extra.some(([n]) => n === 'notes.md')) return 'Move item here: notes.md is already here';
+      f.extra.push(['notes.md', t]);
+      toast(f, 'Moved notes.md here', t);
     },
   };
   const chromeOps = {

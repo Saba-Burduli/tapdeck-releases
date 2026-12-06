@@ -129,32 +129,73 @@ function claude(g, r, st, t) {
       const y = r.y + 192 + i * 50;
       if (i === st.cur) { rr(g, r.x + 14, y, 292, 44, 10); g.fillStyle = 'rgba(217,119,87,0.16)'; g.fill(); }
       g.save(); g.beginPath(); g.rect(r.x, y, 290, 44); g.clip(); text(g, s.name, r.x + 30, y + 30, 20, INK); g.restore();
+      if (s.waiting) { g.beginPath(); g.arc(r.x + 290, y + 22, 7, 0, Math.PI * 2); g.fillStyle = CLAUDE; g.fill(); }
     });
     g.restore();
     g.fillStyle = LINE; g.fillRect(r.x + sw, r.y + 59, 1.5, r.h);
   }
   const th = 300 * shown(st.term, st.termAt, t);
   const mx = r.x + sw, mw = r.w - sw, bottom = r.y + r.h - th;
-  const s = st.sessions[st.cur], k = ease(t, st.pageAt, 0.3);
-  g.save(); g.beginPath(); g.rect(mx, r.y + 59, mw, bottom - r.y - 59); g.clip(); g.globalAlpha *= 0.3 + 0.7 * k;
-  if (s.fresh) {
-    const cy = r.y + 59 + (bottom - r.y - 59) * 0.36;
-    sparkle(g, mx + mw / 2, cy, 34, CLAUDE);
-    text(g, 'What should we build?', mx + mw / 2, cy + 88, 40, INK, 500, 'center');
-    rr(g, mx + 70, cy + 130, mw - 140, 120, 24); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,0.1)'; g.stroke();
-    text(g, 'Describe a task…', mx + 100, cy + 182, 23, 'rgba(29,29,31,0.4)');
-  } else {
-    text(g, s.name, mx + 50, r.y + 120, 26, INK, 600);
-    g.font = `400 24px ${FONT}`;
-    const bw = Math.min(mw - 160, g.measureText(s.ask).width + 60);
-    rr(g, mx + mw - 50 - bw, r.y + 160, bw, 64, 20); g.fillStyle = '#efece3'; g.fill();
-    text(g, s.ask, mx + mw - 50 - bw + 30, r.y + 201, 24, INK);
-    sparkle(g, mx + 70, r.y + 280, 18, CLAUDE);
-    [0.86, 0.92, 0.7, 0.8, 0.55].forEach((f, i) => { if (r.y + 268 + i * 36 < bottom - 160) bar(g, mx + 110, r.y + 268 + i * 36, (mw - 180) * f, 14, FAINT); });
-    rr(g, mx + 70, bottom - 130, mw - 140, 90, 22); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,0.1)'; g.stroke();
-    text(g, 'Reply…', mx + 100, bottom - 75, 23, 'rgba(29,29,31,0.4)');
+  // The Changes or Browser pane on the right; switching from one to the other slides the new one in.
+  const pk = ease(t, st.paneAt, 0.3), pw = (st.pane ? pk : 1 - pk) * mw * 0.42, paneKind = st.pane || st.lastPane;
+  const cw = mw - pw;
+  const k = ease(t, st.pageAt, 0.3), sk = shown(st.split, st.splitAt, t);
+  // Split view: the session next to this one fills the right half.
+  const lw = cw * (1 - 0.5 * sk);
+  sessionView(g, mx, lw, st.sessions[st.cur], 0.3 + 0.7 * k);
+  if (sk > 0) {
+    const other = st.sessions[(st.cur + 1) % st.sessions.length];
+    g.save(); g.globalAlpha *= sk; sessionView(g, mx + lw, cw - lw, other, 1); g.restore();
+    g.fillStyle = LINE; g.fillRect(mx + lw, r.y + 59, 1.5, bottom - r.y - 59);
   }
-  g.restore();
+  if (pw > 1) {
+    const px = mx + cw;
+    g.save(); g.beginPath(); g.rect(px, r.y + 59, pw, bottom - r.y - 59); g.clip();
+    g.fillStyle = '#ffffff'; g.fillRect(px, r.y + 59, pw, bottom - r.y - 59);
+    g.fillStyle = LINE; g.fillRect(px, r.y + 59, 1.5, bottom - r.y - 59);
+    if (paneKind === 'changes') {
+      text(g, 'Changes', px + 26, r.y + 100, 20, INK, 600); text(g, 'water.js  +3 −2', px + 26, r.y + 136, 18, INK2, 400, 'left', MONO);
+      [['-', 'const tip = 0.06;'], ['+', 'const tip = 0.035;'], [' ', 'function ripple(p) {'], ['-', '  grow(p, 1.4);'], ['+', '  grow(p, 0.9);'], ['+', '  fade(p, 0.2);'], [' ', '}']]
+        .forEach(([m, l], i) => {
+          const y = r.y + 160 + i * 40;
+          if (m !== ' ') { g.fillStyle = m === '+' ? 'rgba(52,199,89,0.14)' : 'rgba(255,59,48,0.12)'; g.fillRect(px + 2, y, pw, 38); }
+          text(g, `${m} ${l}`, px + 22, y + 27, 19, m === '+' ? '#1a7f37' : m === '-' ? '#cf222e' : INK2, 400, 'left', MONO);
+        });
+    } else {
+      rr(g, px + 20, r.y + 76, pw - 40, 40, 20); g.fillStyle = '#f1f1f3'; g.fill();
+      text(g, 'localhost:4321', px + 44, r.y + 103, 18, INK2);
+      text(g, 'Tap. Watch the Mac answer.', px + pw / 2, r.y + 190, 22, INK, 700, 'center');
+      [0.7, 0.5].forEach((f, i) => bar(g, px + pw * (1 - f) / 2, r.y + 214 + i * 24, pw * f, 10, FAINT));
+      rr(g, px + 40, r.y + 280, pw - 80, 150, 16); const gr = g.createLinearGradient(px, r.y + 280, px + pw, r.y + 430);
+      gr.addColorStop(0, '#9cc7f5'); gr.addColorStop(1, '#ffb6d6'); g.fillStyle = gr; g.fill();
+    }
+    g.restore();
+  }
+  /// One session's chat in the column from `mx`, `mw` wide.
+  function sessionView(g, mx, mw, s, alpha) {
+    g.save(); g.beginPath(); g.rect(mx, r.y + 59, mw, bottom - r.y - 59); g.clip(); g.globalAlpha *= alpha;
+    if (s.fresh) {
+      const cy = r.y + 59 + (bottom - r.y - 59) * 0.36;
+      sparkle(g, mx + mw / 2, cy, 34, CLAUDE);
+      text(g, 'What should we build?', mx + mw / 2, cy + 88, 40, INK, 500, 'center');
+      rr(g, mx + 70, cy + 130, mw - 140, 120, 24); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,0.1)'; g.stroke();
+      text(g, 'Describe a task…', mx + 100, cy + 182, 23, 'rgba(29,29,31,0.4)');
+    } else {
+      text(g, s.name, mx + 50, r.y + 120, 26, INK, 600);
+      g.font = `400 24px ${FONT}`;
+      const bw = Math.min(mw - 160, g.measureText(s.ask).width + 60);
+      rr(g, mx + mw - 50 - bw, r.y + 160, bw, 64, 20); g.fillStyle = '#efece3'; g.fill();
+      g.save(); g.beginPath(); g.rect(mx + mw - 50 - bw, r.y + 160, bw, 64); g.clip();
+      text(g, s.ask, mx + mw - 50 - bw + 30, r.y + 201, 24, INK); g.restore();
+      sparkle(g, mx + 70, r.y + 280, 18, CLAUDE);
+      [0.86, 0.92, 0.7, 0.8, 0.55].forEach((f, i) => { if (r.y + 268 + i * 36 < bottom - 160) bar(g, mx + 110, r.y + 268 + i * 36, (mw - 180) * f, 14, FAINT); });
+      // A session waiting on you asks for a decision.
+      if (s.waiting) { rr(g, mx + 70, bottom - 230, mw - 140, 70, 16); g.fillStyle = 'rgba(217,119,87,0.14)'; g.fill(); text(g, 'Allow Claude to run swift test?', mx + 96, bottom - 186, 21, INK, 600); }
+      rr(g, mx + 70, bottom - 130, mw - 140, 90, 22); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,0.1)'; g.stroke();
+      text(g, 'Reply…', mx + 100, bottom - 75, 23, 'rgba(29,29,31,0.4)');
+    }
+    g.restore();
+  }
   if (th > 1) {
     g.fillStyle = '#1f1e1d'; g.fillRect(mx, bottom, mw, th);
     text(g, 'Terminal', mx + 30, bottom + 40, 20, 'rgba(255,255,255,0.6)', 600);
@@ -169,12 +210,23 @@ const claudeOps = {
     st.sessions = [{ name: 'New session', fresh: true }, ...st.sessions.filter((s) => !s.fresh)].slice(0, 7);
     st.cur = 0; st.pageAt = t;
   },
-  palette(st, t) { palette(st, t, 'Search commands…', '', ['New session', 'Show terminal', 'Show / hide sidebar', 'Settings…']); },
-  sidebar(st, t) { return flip(st, 'sidebar', t) ? 'Show sidebar' : 'Hide sidebar'; },
-  prevSession(st, t) { if (st.cur === 0) return 'Previous session: this is the newest'; st.cur--; st.pageAt = t; },
-  nextSession(st, t) { if (st.cur >= st.sessions.length - 1) return 'Next session: this is the oldest'; st.cur++; st.pageAt = t; },
-  search(st, t) { palette(st, t, 'Search sessions…', 'water', st.sessions.filter((s) => /water/i.test(s.name)).map((s) => s.name)); },
+  palette(st, t) { palette(st, t, 'Search commands…', '', ['New session', 'Show changes', 'Show browser', 'Split view']); },
+  // Changes and Browser share the pane on the right: the same gesture again closes it.
+  changes(st, t) { return showPane(st, 'changes', t) ? 'Show changes' : 'Hide changes'; },
+  browser(st, t) { return showPane(st, 'browser', t) ? 'Show browser' : 'Hide browser'; },
+  nextWaiting(st, t) {
+    const i = st.sessions.findIndex((s) => s.waiting);
+    if (i < 0) return 'Next waiting session: none is waiting on you';
+    st.cur = i; st.pageAt = t;
+    setTimeout(() => { st.sessions[i].waiting = false; }, 2500);   // you answered it
+  },
+  split(st, t) { return flip(st, 'split', t) ? 'Split view' : 'Close split view'; },
   terminal(st, t) { return flip(st, 'term', t) ? 'Show terminal' : 'Hide terminal'; },
+};
+const showPane = (st, kind, t) => {
+  st.pane = st.pane === kind ? null : kind;
+  st.lastPane = kind; st.paneAt = t;
+  return st.pane === kind;
 };
 
 // ---- Terminals: Ghostty (the terminal pack), and Claude Code in Ghostty (the Claude Code & Codex pack on top).
@@ -228,16 +280,21 @@ function terminal(g, r, st, t, env, cc) {
   } else text(g, st.tabs[0].title, r.x + r.w / 2, r.y + 37, 20, DIM, 500, 'center');
   const tab = st.tabs[st.cur];
   const top = r.y + 60, h = r.h - 60;
-  const split = shown(tab.split, tab.splitAt, t);
-  const lw = r.w * (1 - 0.5 * split);
   const prompt = cc ? [['> ', CLAUDE]] : shell();
-  pane(g, r.x, top, lw, h, tab.lines, prompt, t, true);
-  if (split > 0) {
-    g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(r.x + lw, top, 2, h);
-    g.save(); g.globalAlpha *= split;
-    pane(g, r.x + lw + 2, top, r.w - lw - 2, h, [], shell(), t, false);
+  // Panes grow out of the one they split from; the one that isn't focused is dimmed, as in Ghostty.
+  const k = ease(t, tab.layoutAt, 0.32), now = LAYOUTS[tab.layout], before = LAYOUTS[tab.from] || now;
+  now.forEach((to, i) => {
+    const from = before[i] || before[PARENT[tab.layout]];
+    const [ux, uy, uw, uh] = to.map((v, j) => from[j] + (v - from[j]) * k);
+    const x = r.x + ux * r.w, y = top + uy * h, w = uw * r.w, ph = uh * h;
+    g.save(); if (!before[i]) g.globalAlpha *= k;
+    pane(g, x, y, w, ph, i === 0 ? tab.lines : [], i === 0 ? prompt : shell(), t, i === FOCUS[tab.layout]);
+    if (i !== FOCUS[tab.layout]) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x, y, w, ph); }
     g.restore();
-  }
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    if (ux > 0.01) g.fillRect(x - 1, y, 2, ph);
+    if (uy > 0.01) g.fillRect(x, y - 1, w, 2);
+  });
   // Find: a search field in the top right corner.
   if (st.findAt > NEVER) {
     const k = pulse(t, st.findAt, 2.2);
@@ -253,6 +310,19 @@ function terminal(g, r, st, t, env, cc) {
   done();
 }
 
+/// Pane layouts as [x, y, w, h] in 0–1 of the window. Pane 0 keeps the tab's text; a new pane grows out of PARENT's.
+const LAYOUTS = {
+  one: [[0, 0, 1, 1]],
+  lr: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]],
+  tb: [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]],
+  lrr: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]],
+  grid: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5], [0, 0.5, 0.5, 0.5]],
+};
+const PARENT = { one: 0, lr: 0, tb: 0, lrr: 1, grid: 0 };
+const FOCUS = { one: 0, lr: 1, tb: 1, lrr: 2, grid: 3 };
+const layout = (tab, to, t) => { tab.from = tab.layout; tab.layout = to; tab.layoutAt = t; };
+const freshTab = (title, lines, at) => ({ title, lines, at, layout: 'one', from: 'one', layoutAt: NEVER });
+
 const GHOSTTY_LINES = () => [
   [...shell(), ['swift build', TERM_FG]], [['Building for debugging...', DIM]], [['Build complete! (4.21s)', GREEN]],
   [...shell(), ['git status --short', TERM_FG]], [[' M site/water.js', '#e5c07b']], [[' M site/demo/demo.js', '#e5c07b']],
@@ -266,10 +336,27 @@ const CC_LINES = () => [
 const termOps = {
   newTab(st, t) {
     if (st.tabs.length >= 4) return 'New tab: the demo stops at four';
-    st.tabs.push({ title: '~', lines: [[['Last login: Tue Nov 17 09:41 on ttys003', DIM]]], at: t, split: false, splitAt: NEVER });
+    st.tabs.push(freshTab('~', [[['Last login: Tue Nov 17 09:41 on ttys003', DIM]]], t));
     st.cur = st.tabs.length - 1;
   },
-  splitRight(st, t) { const tab = st.tabs[st.cur]; if (tab.split) return 'Split right: one split is enough here'; tab.split = true; tab.splitAt = t; },
+  // Split right, then split down, then the 2×2 grid. The demo starts again from one pane in a new tab.
+  splitRight(st, t) {
+    const tab = st.tabs[st.cur];
+    if (tab.layout !== 'one') return 'Split right: the demo splits one pane; a new tab starts again';
+    layout(tab, 'lr', t);
+  },
+  splitDown(st, t) {
+    const tab = st.tabs[st.cur];
+    if (tab.layout === 'one') return layout(tab, 'tb', t);
+    if (tab.layout === 'lr') return layout(tab, 'lrr', t);
+    return 'Split down: the demo stops here; a new tab starts again';
+  },
+  grid(st, t) {
+    const tab = st.tabs[st.cur];
+    if (tab.layout === 'grid') return '2×2 grid: already four panes';
+    if (tab.layout !== 'lrr') return '2×2 grid: split right, then down, first';
+    layout(tab, 'grid', t);
+  },
   clear(st) { st.tabs[st.cur].lines = []; },
   prevTab(st) { if (st.tabs.length < 2) return 'Previous tab: only one tab open'; st.cur = (st.cur + st.tabs.length - 1) % st.tabs.length; },
   nextTab(st) { if (st.tabs.length < 2) return 'Next tab: only one tab open'; st.cur = (st.cur + 1) % st.tabs.length; },
@@ -278,6 +365,7 @@ const termOps = {
     st.tabs.splice(st.cur, 1); st.cur = Math.min(st.cur, st.tabs.length - 1);
   },
   find(st, t) { st.findAt = t; },
+  reloadConfig(st, t) { toast(st, 'Reloaded configuration', t); },
 };
 /// What Claude Code prints for each slash command, shortened.
 const meter = (k) => '█'.repeat(Math.round(k * 24)) + '░'.repeat(24 - Math.round(k * 24));
@@ -525,26 +613,14 @@ function notion(g, r, st, t) {
     g.restore();
     g.fillStyle = LINE; g.fillRect(r.x + sw, top, 1.5, r.h);
   }
-  const cw = 360 * shown(st.comment, st.commentAt, t);
   const px = r.x + sw + 110, k = ease(t, st.pageAt, 0.25);
-  g.save(); g.beginPath(); g.rect(r.x + sw, top, r.w - sw - cw, r.h); g.clip(); g.globalAlpha *= 0.3 + 0.7 * k;
+  g.save(); g.beginPath(); g.rect(r.x + sw, top, r.w - sw, r.h); g.clip(); g.globalAlpha *= 0.3 + 0.7 * k;
   const page = PAGES[st.cur];
   text(g, page ? page.icon : '📄', px, top + 150, 72);
   text(g, page ? st.cur : 'Untitled', px, top + 250, 52, page ? INK : 'rgba(29,29,31,0.25)', 700);
   if (page) page.blocks.forEach((b, i) => text(g, b, px, top + 330 + i * 52, 26, INK));
   else text(g, "Press '/' for commands", px, top + 330, 26, 'rgba(29,29,31,0.35)');
   g.restore();
-  if (cw > 1) {
-    const cx = r.x + r.w - cw;
-    g.fillStyle = '#fbfbfa'; g.fillRect(cx, top, cw, r.h); g.fillStyle = LINE; g.fillRect(cx, top, 1.5, r.h);
-    g.save(); g.beginPath(); g.rect(cx, top, cw, r.h); g.clip();
-    text(g, 'Comments', cx + 26, top + 44, 21, INK, 600);
-    rr(g, cx + 20, top + 70, 320, 120, 14); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = LINE; g.lineWidth = 1.5; g.stroke();
-    g.beginPath(); g.arc(cx + 50, top + 104, 16, 0, Math.PI * 2); g.fillStyle = '#d8b4fe'; g.fill();
-    text(g, 'Saba', cx + 76, top + 111, 19, INK, 600);
-    text(g, typed('Ship it on Friday?', st.commentAt + 0.3, t), cx + 40, top + 160, 21, INK);
-    g.restore();
-  }
   done();
 }
 
@@ -555,7 +631,7 @@ const notionOps = {
   back(st, t) { if (!go(st, t, -1)) return 'Back: nothing earlier'; },
   forward(st, t) { if (!go(st, t, 1)) return 'Forward: nothing later'; },
   newTab(st, t) { if (st.tabs >= 4) return 'New tab: the demo stops at four'; st.tabs++; st.tabsAt = t; },
-  comment(st, t) { return flip(st, 'comment', t) ? 'Comment' : 'Comments: closed'; },
+  copyLink(st, t) { toast(st, `Copied link to “${st.cur}”`, t); },
 };
 
 // ---- Spotify (the spotify pack).
@@ -634,19 +710,20 @@ export const APPS = {
     name: 'Claude', dock: 'claude', menu: ['File', 'Edit', 'View', 'Window', 'Help'], accent: CLAUDE, draw: claude, ops: claudeOps,
     state: () => ({
       sessions: [{ name: 'Plan the TapDeck launch', ask: 'Help me plan the TapDeck launch' }, { name: 'Fix the water shader', ask: 'Why are the ripples so big on the demo pad?' },
-        { name: 'Write the release notes', ask: 'Draft the notes for TapDeck 1.1' }],
+        { name: 'Write the release notes', ask: 'Draft the notes for TapDeck 1.1', waiting: true }],
       cur: 1, pageAt: NEVER, sidebar: true, sidebarAt: NEVER, term: false, termAt: NEVER,
+      pane: null, lastPane: 'changes', paneAt: NEVER, split: false, splitAt: NEVER,
     }),
   },
   ghostty: {
     name: 'Ghostty', dock: 'ghostty', menu: ['File', 'Edit', 'View', 'Window', 'Help'], dark: true, accent: '#7aa2f7',
     draw: (g, r, st, t, env) => terminal(g, r, st, t, env, false), ops: termOps,
-    state: () => ({ tabs: [{ title: '~/tapdeck', lines: GHOSTTY_LINES(), at: NEVER, split: false, splitAt: NEVER }], cur: 0, findAt: NEVER }),
+    state: () => ({ tabs: [freshTab('~/tapdeck', GHOSTTY_LINES(), NEVER)], cur: 0, findAt: NEVER }),
   },
   claudecode: {
     name: 'Ghostty', label: 'Claude Code', dock: 'ghostty', menu: ['File', 'Edit', 'View', 'Window', 'Help'], dark: true, accent: CLAUDE,
     draw: (g, r, st, t, env) => terminal(g, r, st, t, env, true), ops: ccOps,
-    state: () => ({ tabs: [{ title: 'claude', lines: CC_LINES(), at: NEVER, split: false, splitAt: NEVER }], cur: 0, findAt: NEVER }),
+    state: () => ({ tabs: [freshTab('claude', CC_LINES(), NEVER)], cur: 0, findAt: NEVER }),
   },
   cursor: {
     name: 'Cursor', dock: 'cursor', menu: ['File', 'Edit', 'Selection', 'View', 'Go', 'Help'], dark: true, accent: '#3b82f6', draw: cursor, ops: cursorOps,
@@ -662,7 +739,7 @@ export const APPS = {
   },
   notion: {
     name: 'Notion', dock: 'notion', menu: ['File', 'Edit', 'View', 'History', 'Window', 'Help'], accent: '#2383e2', draw: notion, ops: notionOps,
-    state: () => ({ pages: Object.keys(PAGES), cur: 'Launch plan', hist: ['Roadmap', 'Launch plan'], pos: 1, pageAt: NEVER, sidebar: true, sidebarAt: NEVER, tabs: 1, tabsAt: NEVER, comment: false, commentAt: NEVER }),
+    state: () => ({ pages: Object.keys(PAGES), cur: 'Launch plan', hist: ['Roadmap', 'Launch plan'], pos: 1, pageAt: NEVER, sidebar: true, sidebarAt: NEVER, tabs: 1, tabsAt: NEVER }),
   },
   spotify: {
     name: 'Spotify', dock: 'spotify', menu: ['File', 'Edit', 'View', 'Playback', 'Window', 'Help'], dark: true, accent: '#1db954', draw: spotify, ops: spotifyOps,
