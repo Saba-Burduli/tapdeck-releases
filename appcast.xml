@@ -4,12 +4,12 @@
     <title>TapDeck</title>
     <link>https://tapdeck.tech/appcast.xml</link>
     <item>
-      <title>TapDeck 1.2.3</title>
-      <pubDate>Wed, 09 Dec 2026 13:52:42 +0000</pubDate>
-      <sparkle:version>311</sparkle:version>
-      <sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>
+      <title>TapDeck 1.2.4</title>
+      <pubDate>Fri, 11 Dec 2026 21:09:32 +0000</pubDate>
+      <sparkle:version>317</sparkle:version>
+      <sparkle:shortVersionString>1.2.4</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://tapdeck.tech/download/TapDeck-1.2.3.dmg" type="application/octet-stream" sparkle:edSignature="yXT6QJtpRt3pWx7ghzihjdq3zbJWdZMQo63u8RzJvmX6cRbUwzryVmDLGyzOFIDA/+c0btSc++TbycEtVgvZAA==" length="5237183" />
+      <enclosure url="https://tapdeck.tech/download/TapDeck-1.2.4.dmg" type="application/octet-stream" sparkle:edSignature="MonFmqhsTunEYOXhiuHrvmE1HDbRrmH8LJ4b6npeoenvxQGOBCeHFl29o/YMjfQLSoci0iXpJWajGj4/MJfiCg==" length="5288166" />
     </item>
   </channel>
 </rss>
